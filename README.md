@@ -198,6 +198,7 @@ verify-article-structure-spec/
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 0.2.31 | 2026-12-02 | 新增修复能力（检查之外的「检测 → 修复」闭环）：`fix` CLI 子命令 + npm `./fix` 子路径导出（CJS/ESM 双格式）`runFix(html) → { html, reports }`，主包新增浏览器可用的 `fixPreViolations(element)`；首个修复规则为 `pre`（规范 1.8）：非代码用途 `<pre>` 转为 `<p>`，保留属性与子节点、剔除行内 `white-space`，含 `<code>` / 可横向滚动 / `pre-wrap` / 空文本的 pre 保持原样 |
 | 0.2.30 | 2026-11-12 | `mp-darkmode` 依赖跨大版本升至 `2.0.0-alpha.4`（原 `1.2.3-alpha.6`）；同步更新 `cli/pnpm-lock.yaml`，移除旧版本带入、新版本不再需要的 `color@5.0.3` / `color-convert@3.1.3` / `color-string@2.1.4` 等传递依赖；CLI 自身代码未改动 |
 | 0.2.28 | 2026-11-03 | 包名由内网 `@tencent/verify-article-structure` 改为公网 `verify-article-structure` 并首次发布至 registry.npmjs.org；新增 GitHub Actions 自动发版（PR 合并 main 且 `cli/package.json` 变更时自动构建、测试、发包、打 tag、建 Release） |
 | 0.2.27 | 2026-11-03 | **P0 修复**：Darkmode.validate 补回 opts（PR #53 回归导致 0.2.25/0.2.26 对任何含文字文章全量崩溃）；升级 0.2.25/0.2.26 的请直接跳到本版本 |
