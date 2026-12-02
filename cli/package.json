@@ -1,6 +1,6 @@
 {
   "name": "verify-article-structure",
-  "version": "0.2.30",
+  "version": "0.2.31",
   "private": false,
   "description": "Article structure & style checker — full-rule detection via a real Puppeteer browser, redundant-nesting dedupe cleanup, and a browser-runnable verifyArticleStructure export.",
   "type": "module",
@@ -9,6 +9,10 @@
   "exports": {
     ".": "./dist/verify-article-structure.lib.cjs",
     "./browser": "./dist/verify-article-structure.browser.js",
+    "./fix": {
+      "require": "./dist/fix.cjs",
+      "import": "./dist/fix.mjs"
+    },
     "./package.json": "./package.json"
   },
   "bin": {
@@ -25,6 +29,7 @@
     "check": "tsx src/index.ts",
     "probe": "tsx src/probe.ts",
     "dedupe": "tsx src/clean.ts",
+    "fix": "tsx src/fix.ts",
     "build": "tsc -p tsconfig.build.json && node build-browser.mjs && node build-lib.mjs",
     "build:browser": "node build-browser.mjs",
     "typecheck": "tsc --noEmit",

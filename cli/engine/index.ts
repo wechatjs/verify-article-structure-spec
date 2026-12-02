@@ -10,6 +10,7 @@ import { deleteNestNode } from './nest.js';
 import { propertyRules } from './rules-text.js';
 import { getInvalidNodes } from './collect.js';
 import { detectLayoutIssues } from './layout.js';
+import { fixPreViolations } from './fix/pre.js';
 import type { VerifyOpts, VerifyResult, ViolationEntry } from './types.js';
 
 // Reverse-lookup the paragraph index for a node via the nearest data-blockidx
@@ -158,3 +159,6 @@ async function verifyArticleStructure(articleBody: any, opts: VerifyOpts = {}): 
 }
 
 export { verifyArticleStructure };
+// Rule fixes usable in the browser (pure DOM, no jsdom): pass a live Element,
+// get in-place fixing plus a report.
+export { fixPreViolations };
