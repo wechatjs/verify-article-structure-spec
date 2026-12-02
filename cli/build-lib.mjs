@@ -14,3 +14,19 @@ esbuild.buildSync({
 });
 
 console.log('✅ dist/verify-article-structure.lib.cjs (CJS, ES2016) built');
+
+// Node-side fix API (exports['./fix']): dual CJS + ESM so both require() and
+// import consumers get named exports. jsdom is a runtime dep — keep it external.
+for (const [format, outfile] of /** @type {const} */ ([['cjs', 'dist/fix.cjs'], ['esm', 'dist/fix.mjs']])) {
+  esbuild.buildSync({
+    entryPoints: ['src/fix-lib.ts'],
+    bundle: true,
+    format,
+    outfile,
+    platform: 'node',
+    target: 'es2019',
+    external: ['jsdom'],
+    legalComments: 'none',
+  });
+  console.log(`✅ ${outfile} (${format}) built`);
+}

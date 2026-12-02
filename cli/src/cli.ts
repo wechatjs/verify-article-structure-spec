@@ -4,8 +4,9 @@
 
 import { runCheck } from './index.js';
 import { runDedupe } from './clean.js';
+import { runFixCommand } from './fix.js';
 
-const HELP = `verify-article-structure — 文章结构检测 & 清理 CLI
+const HELP = `verify-article-structure — 文章结构检测 & 清理 & 修复 CLI
 
 用法:
   verify-article-structure <command> [options]
@@ -13,14 +14,17 @@ const HELP = `verify-article-structure — 文章结构检测 & 清理 CLI
 命令:
   check <file.html>     检测已实现的样式与结构规则（puppeteer 真实浏览器）
   dedupe <file.html>    清理冗余嵌套（jsdom 真删 → 输出清理后 HTML）
+  fix <file.html>       规则修复（当前：pre 不换行 → 转 <p>）
 
 各命令的帮助:
   verify-article-structure check -h
   verify-article-structure dedupe -h
+  verify-article-structure fix -h
 
 退出码:
   check  0 无违规 / 1 检测到违规 / 2 执行异常
   dedupe 0 清理成功 / 2 执行异常
+  fix    0 修复成功 / 2 执行异常
 `;
 
 const subcommand = process.argv[2];
@@ -32,6 +36,9 @@ async function main(): Promise<void> {
       return;
     case 'dedupe':
       await runDedupe(process.argv.slice(3));
+      return;
+    case 'fix':
+      await runFixCommand(process.argv.slice(3));
       return;
     case '-h':
     case '--help':

@@ -1,0 +1,133 @@
+// CLI entry for rule fixes: parse args -> read HTML -> jsdom fix pipeline
+// -> output fixed HTML (stdout / --out), report counts to stderr. HELP text
+// and error messages stay Chinese. Fixed HTML always goes to stdout so it can
+// be redirected.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runFix } from './fix-runner.js';
+
+const HELP = `文章规则修复 CLI（jsdom 解析 → 按规则修复 → 序列化输出）
+
+用法:
+  pnpm fix <file.html> [options]
+
+位置参数:
+  file                HTML 文件路径（必填）
+
+已实现修复:
+  pre                 非代码用途的 <pre> 转为 <p>（规范 1.8：pre 导致窄屏不换行）
+                      保留属性与内容，仅剔除 white-space 声明；含 <code>、
+                      可横向滚动或已设 pre-wrap 的代码块保持原样
+
+选项:
+  --out=<path>        修复后 HTML 写入指定文件（默认写 stdout）
+  -h, --help          显示帮助
+
+退出码:
+  0  修复成功（不区分是否有违规，总是输出修复结果）
+  2  执行异常（读取来源失败 / jsdom 解析失败等）
+`;
+
+interface ParsedArgs {
+  file?: string;
+  out?: string;
+  help: boolean;
+}
+
+function parseArgs(argv: string[]): ParsedArgs {
+  const args: ParsedArgs = { help: false };
+  const positional: string[] = [];
+  for (const a of argv) {
+    if (a === '-h' || a === '--help') {
+      args.help = true;
+    } else if (a.startsWith('--out=')) {
+      args.out = a.slice('--out='.length);
+    } else if (a.startsWith('--')) {
+      throw new Error(`未知选项：${a}`);
+    } else {
+      positional.push(a);
+    }
+  }
+  args.file = positional[0];
+  return args;
+}
+
+async function readHtml(args: ParsedArgs): Promise<string> {
+  if (!args.file) {
+    throw new Error('未指定 HTML 来源：需提供文件路径');
+  }
+  // npm scripts run `cd .../cli && tsx ...`, so process.cwd() is cli/ and a
+  // relative path would resolve against cli/ and miss the file. npm/pnpm inject
+  // the invoking directory as INIT_CWD; resolve against it so a relative path
+  // from the repo root still works. Absolute paths are unaffected.
+  const baseDir = process.env.INIT_CWD ?? process.cwd();
+  const filePath = path.resolve(baseDir, args.file);
+  if (!fs.existsSync(filePath)) {
+    throw new Error(`文件不存在：${filePath}`);
+  }
+  return fs.readFileSync(filePath, 'utf8');
+}
+
+/** Print per-rule fix counts to stderr (stdout stays pure HTML). */
+function printReports(reports: { pre: { fixedCount: number; skippedCount: number } }): void {
+  const { fixedCount, skippedCount } = reports.pre;
+  process.stderr.write(`pre: ${fixedCount} 处已修复，${skippedCount} 处保持原样（空文本/代码块/可滚动/已换行）\n`);
+}
+
+async function main(args: string[]) {
+  const parsed = parseArgs(args);
+  if (parsed.help) {
+    process.stdout.write(HELP);
+    process.exit(0);
+  }
+
+  let html: string;
+  try {
+    html = await readHtml(parsed);
+  } catch (e) {
+    process.stderr.write(`✗ 读取来源失败：${(e as Error).message}\n`);
+    process.exit(2);
+  }
+
+  try {
+    const { html: fixedHtml, reports } = runFix(html);
+    printReports(reports);
+    writeOutput(parsed, fixedHtml);
+    process.exit(0);
+  } catch (e) {
+    process.stderr.write(`✗ 修复执行失败：${(e as Error).message}\n`);
+    process.exit(2);
+  }
+}
+
+/** Write fixed HTML to --out file (resolved against INIT_CWD) or stdout. */
+function writeOutput(args: ParsedArgs, fixedHtml: string): void {
+  if (args.out) {
+    const baseDir = process.env.INIT_CWD ?? process.cwd();
+    const outPath = path.resolve(baseDir, args.out);
+    fs.writeFileSync(outPath, fixedHtml, 'utf8');
+  } else {
+    process.stdout.write(fixedHtml);
+  }
+}
+
+/**
+ * Programmatic fix entry: parse the given args and run the fix pipeline.
+ * Exported so the bin dispatcher (cli.ts) and tests can call it. Internally
+ * calls process.exit on completion (0 success / 2 error).
+ */
+export async function runFixCommand(args: string[]): Promise<void> {
+  await main(args);
+}
+
+// Run directly via `tsx src/fix.ts ...` (tests / `pnpm fix`), but stay inert
+// when imported by the dispatcher (cli.ts). The ESM direct-execute guard
+// compares the current module URL against the entry script path.
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch((e) => {
+    process.stderr.write(`✗ 未捕获异常：${(e as Error)?.stack || e}\n`);
+    process.exit(2);
+  });
+}

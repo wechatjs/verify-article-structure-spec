@@ -165,6 +165,68 @@ Usage: pnpm dedupe <file.html> [options]   # dedupe
 | 浏览器 | puppeteer（必需，跑布局规则） | jsdom（默认）；puppeteer（仅 `--verify`） |
 | 退出码 | 0 无违规 / 1 有违规 / 2 异常 | 0 成功 / 2 异常 |
 
+## fix —— 规则修复
+
+`fix` 是检测的下一环：check 报「哪条规则违规」，fix 直接「改掉违规点」并输出修复后的 HTML（当前已实现 `pre`，后续规则逐步接入）。
+
+### 已实现：pre（规范 1.8）
+
+编辑器有时把普通正文包进 `<pre data-pm-slice="0 0 []">`，`<pre>` 默认 `white-space: pre`，窄屏不换行、文字水平截断。修复策略：**非代码用途的 `<pre>` 整体转为 `<p>`**——属性（margin 等）与子节点原样保留，仅剔除行内 `white-space` 声明，文字恢复正常换行。与 dedupe 的真删同理：摘掉违规包装层，保住内容。
+
+以下 `<pre>` 保持原样（规范"允许场景"）：
+
+- 含 `<code>` 的代码块
+- 行内 `overflow-x` / `overflow` 为 `auto` / `scroll`（可横向滚动）
+- 行内 `white-space: pre-wrap` / `break-spaces`（已可换行）
+- 空文本（纯空白/零宽字符）
+
+### 外部引用（npm 包 API）
+
+Node 侧走 `./fix` 子路径导出（CJS/ESM 双格式，jsdom 为运行时依赖随包安装）——传 HTML 字符串、返回修复后 HTML：
+
+```js
+// ESM
+import { runFix } from 'verify-article-structure/fix';
+// CJS
+const { runFix } = require('verify-article-structure/fix');
+
+const { html, reports } = runFix(sourceHtml);
+// html         修复后的 HTML 字符串（不包 <body>，fragment 原样往返）
+// reports.pre  { fixedCount, skippedCount, items: [{ before, after }] }
+```
+
+浏览器侧（`.` / `./browser` 出口，webpack 消费 `verify-article-structure`，或 script 标签引 `dist/verify-article-structure.browser.js`）导出纯 DOM 版 `fixPreViolations`（不依赖 jsdom）——传真实 Element 原地修复：
+
+```js
+import { fixPreViolations } from 'verify-article-structure';
+
+const report = fixPreViolations(document.querySelector('#js_content'));
+// report: { fixedCount, skippedCount, items: [{ before, after }] }
+```
+
+命令行侧随 bin 一起发布：`npx verify-article-structure fix ./article.html --out=./fixed.html`。
+
+### 使用
+
+```bash
+cd cli
+
+# 修复并输出到 stdout（报告走 stderr）
+pnpm fix ./article.html
+
+# 修复后写入指定文件
+pnpm fix ./article.html --out=./fixed.html
+```
+
+### 退出码
+
+| 场景 | 退出码 |
+|------|--------|
+| 修复成功（不区分是否有违规，总是输出修复结果） | 0 |
+| 执行异常（读取来源失败 / jsdom 解析失败等） | 2 |
+
+> 修复统计（`pre: N 处已修复，M 处保持原样`）走 **stderr**，stdout 是纯 HTML。
+
 ## 探针（probe）
 
 `src/probe.ts` 是最小可行性探针，验证 puppeteer 注入 esbuild browser bundle 后能在给定 HTML 上跑通完整规则（含布局类）。apply 阶段第一步先跑探针，通过后才铺开 CLI 主体。
@@ -196,7 +258,7 @@ pnpm probe
 
 ```bash
 cd cli
-pnpm test              # behavior 回归 + cli E2E + clean E2E 全跑
+pnpm test              # behavior 回归 + cli E2E + clean E2E + fix E2E 全跑
 pnpm test:behavior     # badcases/goodcases 行为回归(本仓 cases.config.js + fixtures)
 pnpm test:e2e          # cli 5 个 E2E（违规/干净/--json/--help/缺来源）
 pnpm probe             # 最小可行性探针
@@ -222,6 +284,9 @@ cli/
 │   ├── dom.ts                # isMarkNode / specialTags / isEmptyParagraph
 │   ├── collect.ts            # 收集阶段：段落 BFS + 调各规则 checker
 │   ├── layout.ts             # 布局阶段：sandbox 多屏测量 + width/line-height/pre/height 判定
+│   ├── fix/                  # 规则修复函数（每规则一个 fix*Violations）
+│   │   ├── pre.ts            # pre → p（规范 1.8，保属性保内容、剔除 white-space）
+│   │   └── index.ts          # barrel
 │   └── rules/                # 每规则一个纯函数文件 + 共享 helpers
 │       ├── font-family.ts / opacity.ts / caret-color.ts / line-height.ts
 │       ├── width.ts / text-align.ts / animate-begin.ts / height-zero.ts / pre.ts
@@ -232,6 +297,8 @@ cli/
 │   ├── index.ts              # check 入口：参数解析 + 主流程 + 退出码
 │   ├── clean.ts              # dedupe 入口：参数解析 + 清理流程 + 退出码
 │   ├── clean-runner.ts       # jsdom parse → domToAst → deleteNestNode 真删 → astToHtml
+│   ├── fix.ts                # fix 入口：参数解析 + 修复流程 + 退出码
+│   ├── fix-runner.ts         # jsdom parse → 规则修复（真实 DOM）→ 序列化
 │   ├── ast/                  # DOM↔AST 转换 / 序列化（对齐 UE.uNode 结构）
 │   │   ├── ast-convert.ts    # jsdom Node → 可变 AstNode（挂 parentNode 双向链）
 │   │   └── ast-serialize.ts  # AstNode → HTML（void 自闭合 + 转义 + 去 data-nest-level）
@@ -243,7 +310,8 @@ cli/
 │   └── probe.ts              # 最小可行性探针
 ├── tests/
 │   ├── cli.test.ts           # check E2E 测试（5 个）
-│   ├── clean.test.ts         # dedupe E2E 测试（7 个）
+│   ├── clean.test.ts         # dedupe E2E 测试（8 个）
+│   ├── fix.test.ts           # fix E2E 测试（6 个）
 │   ├── behavior/regression.test.ts  # badcases/goodcases 行为回归
 │   └── fixtures/
 └── dist/                     # esbuild 产物（自建，不再读 ../dist）
