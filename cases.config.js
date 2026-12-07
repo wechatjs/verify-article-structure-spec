@@ -244,6 +244,25 @@ const badcases = [
     desc: '#4.1.2 文字背景尽量不要使用渐变',
     requireLocalTpl: true,
   },
+
+  // ===== nodeleaf / span[leaf] =====
+  // 合成样例（localOnly）：没有线上原文可拉取，由单元测从 fixtures 加载覆盖
+  {
+    id: 'nodeleaf-nested-section',
+    url: '',
+    localOnly: true,
+    relatedRule: 'node-leaf',
+    expectInvalidKeys: ['nodeLeaf'],
+    desc: '#2.3 section[nodeleaf] - 容器内直接包裹 section 等非白名单节点',
+  },
+  {
+    id: 'spanleaf-nested-section',
+    url: '',
+    localOnly: true,
+    relatedRule: 'span-leaf',
+    expectInvalidKeys: ['spanLeaf'],
+    desc: '#2.2 span[leaf] - 容器内包裹 section 等非白名单节点',
+  },
 ];
 
 // const badcases = [

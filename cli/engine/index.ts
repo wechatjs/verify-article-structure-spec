@@ -11,6 +11,7 @@ import { propertyRules } from './rules-text.js';
 import { getInvalidNodes } from './collect.js';
 import { detectLayoutIssues } from './layout.js';
 import { fixPreViolations } from './fix/pre.js';
+import { checkNodeLeafViolations, checkSpanLeafViolations } from './rules/index.js';
 import type { VerifyOpts, VerifyResult, ViolationEntry } from './types.js';
 
 // Reverse-lookup the paragraph index for a node via the nearest data-blockidx
@@ -56,6 +57,33 @@ function resolveParagraphIndex(node: any, paragraphList: any[]): number {
 
   // 优先级 3：findIndex 兜底
   return paragraphList.findIndex((p: any) => p && p.contains && p.contains(node));
+}
+
+// Structure violations (nestNodes / nodeLeaf / spanLeaf) share one aggregation:
+// resolve the real paragraph, dedupe by paragraph, keep the outermost node
+// (longest outerHTML) so the dialog shows one row per paragraph and "定位"
+// always jumps to the outermost offending element.
+function aggregateStructureViolations(
+  items: any[],
+  paragraphList: any[],
+  ruleText: string,
+): ViolationEntry {
+  const byPara = new Map<any, any>();
+
+  items.forEach((item: any) => {
+    const node = item && item.node ? item.node : item;
+    if (!node) return;
+
+    const paragraphIndex = resolveParagraphIndex(node, paragraphList);
+    const outerHTML = (item && item.outerHTML) || node.outerHTML || '';
+    const key = paragraphIndex !== undefined && paragraphIndex !== -1 ? `p_${paragraphIndex}` : node;
+    const exist = byPara.get(key);
+    if (!exist || (exist.outerHTML || '').length < outerHTML.length) {
+      byPara.set(key, { paragraphIndex, outerHTML });
+    }
+  });
+
+  return { violateRules: ruleText, items: Array.from(byPara.values()) } as ViolationEntry;
 }
 
 async function verifyArticleStructure(articleBody: any, opts: VerifyOpts = {}): Promise<VerifyResult> {
@@ -109,17 +137,31 @@ async function verifyArticleStructure(articleBody: any, opts: VerifyOpts = {}): 
 
   // nestNodes: dedupe by paragraphIndex, keep the outermost (longest outerHTML).
   if (nestedNodes.length > 0) {
-    const byPara = new Map<any, any>();
-    nestedNodes.forEach((item: any) => {
-      const paragraphIndex = resolveParagraphIndex(item, paragraphList);
-      const outerHTML = item.outerHTML || '';
-      const key = paragraphIndex !== undefined && paragraphIndex !== -1 ? `p_${paragraphIndex}` : item;
-      const exist = byPara.get(key);
-      if (!exist || (exist.outerHTML || '').length < outerHTML.length) {
-        byPara.set(key, { paragraphIndex, outerHTML });
-      }
-    });
-    layoutIssues.nestNodes = { violateRules: propertyRules['nest-level'], items: Array.from(byPara.values()) };
+    layoutIssues.nestNodes = aggregateStructureViolations(
+      nestedNodes,
+      paragraphList,
+      propertyRules['nest-level'],
+    );
+  }
+
+  // nodeLeaf / spanLeaf：纯结构规则，整树扫描后按段落聚合去重。
+  // 两条规则此前只有文案没有实现，导致 #2.2 / #2.3 两类结构问题从不提示。
+  const nodeLeafViolations = checkNodeLeafViolations(articleBody);
+  if (nodeLeafViolations.length > 0) {
+    layoutIssues.nodeLeaf = aggregateStructureViolations(
+      nodeLeafViolations,
+      paragraphList,
+      propertyRules['node-leaf'],
+    );
+  }
+
+  const spanLeafViolations = checkSpanLeafViolations(articleBody);
+  if (spanLeafViolations.length > 0) {
+    layoutIssues.spanLeaf = aggregateStructureViolations(
+      spanLeafViolations,
+      paragraphList,
+      propertyRules['span-leaf'],
+    );
   }
 
   // darkmode: group by key.

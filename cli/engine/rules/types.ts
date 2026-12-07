@@ -24,3 +24,11 @@ export interface RuleCandidate {
 }
 
 export type PropertyMaps = Record<string, Map<any, RuleCandidate>>;
+
+// Document-level structure violation (nodeLeaf / spanLeaf):
+// unlike RuleCandidate these are not bound to a single property map entry,
+// they are aggregated by paragraph after a full-tree scan.
+export interface StructureViolation {
+  node: any;
+  outerHTML: string;
+}
