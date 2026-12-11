@@ -117,6 +117,17 @@ const badcases = [
     desc: '#1.4.3 width - 段落设置固定宽度，不同屏幕下宽度比例差异',
   },
   {
+    // 真实 case：1080×809 横图，data-ratio=0.74921875 / data-w=1280 均正确。
+    // 根因是图片内联 max-width:858px !important 覆盖了微信正文的全局
+    // .rich_media_content * { max-width:100% !important } 响应式兜底，叠加
+    // width:624px 固定宽度，导致手机窄屏下图片不收缩、溢出被裁切成竖条。
+    id: 'pbPNLLVg5OcbWyavLyVNNQ',
+    url: 'https://mp.weixin.qq.com/s/pbPNLLVg5OcbWyavLyVNNQ',
+    relatedRule: 'width',
+    expectInvalidKeys: ['width'],
+    desc: '#1.4.2 width - 图片内联 max-width:858px !important 覆盖响应式兜底，窄屏不收缩溢出裁切（所见非所得）',
+  },
+  {
     id: 'zB35yqcdMs2QboNPAaw_ug',
     url: 'https://mp.weixin.qq.com/s/zB35yqcdMs2QboNPAaw_ug',
     relatedRule: 'width',

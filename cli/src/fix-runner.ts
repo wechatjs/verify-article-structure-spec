@@ -6,12 +6,13 @@
 
 import { JSDOM } from 'jsdom';
 import { fixPreViolations, type PreFixReport } from '../engine/fix/pre.js';
+import { fixWidthViolations, type WidthFixReport } from '../engine/fix/width.js';
 
 export interface FixRunResult {
   /** Fixed HTML (body content, no wrapping <body> — fragments round-trip as-is). */
   html: string;
   /** Per-rule reports, keyed by rule name. */
-  reports: { pre: PreFixReport };
+  reports: { pre: PreFixReport; width: WidthFixReport };
 }
 
 /**
@@ -23,5 +24,6 @@ export function runFix(html: string): FixRunResult {
   const dom = new JSDOM(html);
   const { body } = dom.window.document;
   const pre = fixPreViolations(body);
-  return { html: body.innerHTML, reports: { pre } };
+  const width = fixWidthViolations(body);
+  return { html: body.innerHTML, reports: { pre, width } };
 }

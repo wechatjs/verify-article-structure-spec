@@ -11,6 +11,7 @@ import { propertyRules } from './rules-text.js';
 import { getInvalidNodes } from './collect.js';
 import { detectLayoutIssues } from './layout.js';
 import { fixPreViolations } from './fix/pre.js';
+import { fixWidthViolations } from './fix/width.js';
 import { checkNodeLeafViolations, checkSpanLeafViolations } from './rules/index.js';
 import type { VerifyOpts, VerifyResult, ViolationEntry } from './types.js';
 
@@ -203,4 +204,8 @@ async function verifyArticleStructure(articleBody: any, opts: VerifyOpts = {}): 
 export { verifyArticleStructure };
 // Rule fixes usable in the browser (pure DOM, no jsdom): pass a live Element,
 // get in-place fixing plus a report.
-export { fixPreViolations };
+export { fixPreViolations, fixWidthViolations };
+// Fixer registry: violation key (inValidInfo key) → auto-fix function, plus
+// isFixableRule(key) / FIXABLE_RULES for UIs that only show 修复 buttons on
+// fixable violation groups.
+export { fixers, FIXABLE_RULES, isFixableRule } from './fix/index.js';

@@ -7,3 +7,7 @@ export { runFix } from './fix-runner.js';
 export type { FixRunResult } from './fix-runner.js';
 export { fixPreViolations } from '../engine/fix/pre.js';
 export type { PreFixItem, PreFixReport, PreFixOptions } from '../engine/fix/pre.js';
+export { fixWidthViolations, DEFAULT_MIN_IMG_WIDTH } from '../engine/fix/width.js';
+export type { WidthFixItem, WidthFixReport, WidthFixOptions } from '../engine/fix/width.js';
+export { fixers, FIXABLE_RULES, isFixableRule } from '../engine/fix/index.js';
+export type { FixerOptions, FixerReport } from '../engine/fix/index.js';
