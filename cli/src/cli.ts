@@ -14,7 +14,7 @@ const HELP = `verify-article-structure — 文章结构检测 & 清理 & 修复 
 命令:
   check <file.html>     检测已实现的样式与结构规则（puppeteer 真实浏览器）
   dedupe <file.html>    清理冗余嵌套（jsdom 真删 → 输出清理后 HTML）
-  fix <file.html>       规则修复（当前：pre 不换行 → 转 <p>）
+  fix <file.html>       规则修复（当前：pre 不换行 / width 固定宽度图片自适应居中）
 
 各命令的帮助:
   verify-article-structure check -h

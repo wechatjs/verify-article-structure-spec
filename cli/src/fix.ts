@@ -20,6 +20,11 @@ const HELP = `文章规则修复 CLI（jsdom 解析 → 按规则修复 → 序�
   pre                 非代码用途的 <pre> 转为 <p>（规范 1.8：pre 导致窄屏不换行）
                       保留属性与内容，仅剔除 white-space 声明；含 <code>、
                       可横向滚动或已设 pre-wrap 的代码块保持原样
+  width               固定像素宽度改为自适应（规范 1.4：固定宽度导致居中不一致/
+                      宽度差异/溢出）。保留原像素宽度：
+                      - 图片：追加 display:block + 左右 auto margin（必要时补 max-width:100%）
+                      - 表格 th：按表头行像素总和换算成百分比
+                      小图标（<375px）/卡片布局内图片/已豁免/非统一表头行保持原样
 
 选项:
   --out=<path>        修复后 HTML 写入指定文件（默认写 stdout）
@@ -71,9 +76,11 @@ async function readHtml(args: ParsedArgs): Promise<string> {
 }
 
 /** Print per-rule fix counts to stderr (stdout stays pure HTML). */
-function printReports(reports: { pre: { fixedCount: number; skippedCount: number } }): void {
-  const { fixedCount, skippedCount } = reports.pre;
-  process.stderr.write(`pre: ${fixedCount} 处已修复，${skippedCount} 处保持原样（空文本/代码块/可滚动/已换行）\n`);
+function printReports(reports: { pre: { fixedCount: number; skippedCount: number }; width: { fixedCount: number; skippedCount: number } }): void {
+  const { fixedCount: preFixed, skippedCount: preSkipped } = reports.pre;
+  process.stderr.write(`pre: ${preFixed} 处已修复，${preSkipped} 处保持原样（空文本/代码块/可滚动/已换行）\n`);
+  const { fixedCount: wFixed, skippedCount: wSkipped } = reports.width;
+  process.stderr.write(`width: ${wFixed} 处已修复，${wSkipped} 处保持原样（小图标/已豁免/特殊布局/已居中）\n`);
 }
 
 async function main(args: string[]) {

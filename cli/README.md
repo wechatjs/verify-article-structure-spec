@@ -167,7 +167,7 @@ Usage: pnpm dedupe <file.html> [options]   # dedupe
 
 ## fix —— 规则修复
 
-`fix` 是检测的下一环：check 报「哪条规则违规」，fix 直接「改掉违规点」并输出修复后的 HTML（当前已实现 `pre`，后续规则逐步接入）。
+`fix` 是检测的下一环：check 报「哪条规则违规」，fix 直接「改掉违规点」并输出修复后的 HTML（当前已实现 `pre` 与 `width`，后续规则逐步接入）。
 
 ### 已实现：pre（规范 1.8）
 
@@ -179,6 +179,23 @@ Usage: pnpm dedupe <file.html> [options]   # dedupe
 - 行内 `overflow-x` / `overflow` 为 `auto` / `scroll`（可横向滚动）
 - 行内 `white-space: pre-wrap` / `break-spaces`（已可换行）
 - 空文本（纯空白/零宽字符）
+
+### 已实现：width（规范 1.4）
+
+编辑器在图片或表格列上写死像素宽度，导致「居中布局不一致 / 宽度差异 / 溢出」。修复策略：**保留原像素宽度，改成响应式**：
+
+- **图片**：行内图片写死 `width: 644.922px` 后会与文字挤在同一行，宽屏左偏、窄屏被压成整行。修复 = 追加 `display: block` + `margin-left/right: auto`（必要时补 `max-width: 100%`），图片独占一行、任意屏幕居中。
+- **表格 `<th>`**：固定像素列宽（内联 `style`、HTML `width` 属性或 `data-colwidth`）按表头行像素总和换算成百分比（200+400px → 33.33%/66.67%），保比例、天然响应式。
+
+以下保持原样：
+
+- 无固定像素宽度（`auto` / `%` / `calc` / `vw` / `em` 等）
+- 固定宽度 < 375px 的小图（图标 / 头像，改成块级会打断行内文字流）
+- 位于 `inline-block` / `flex` / `grid` / `float` 卡片布局内的图片（该布局是刻意的，auto margin 语义不同）
+- 带 `data-ignore-width` 豁免标记
+- `ProseMirror-separator`（编辑器光标占位）
+- 已是 `display: block` 且左右 margin 为 `auto`（幂等）
+- 列宽不统一的表头行（只换算全部为数字像素的行）
 
 ### 外部引用（npm 包 API）
 
@@ -192,17 +209,46 @@ const { runFix } = require('verify-article-structure/fix');
 
 const { html, reports } = runFix(sourceHtml);
 // html         修复后的 HTML 字符串（不包 <body>，fragment 原样往返）
-// reports.pre  { fixedCount, skippedCount, items: [{ before, after }] }
+// reports.pre   { fixedCount, skippedCount, items: [{ before, after }] }
+// reports.width { fixedCount, skippedCount, items: [{ before, after, kind, width?, percent? }] }
 ```
 
-浏览器侧（`.` / `./browser` 出口，webpack 消费 `verify-article-structure`，或 script 标签引 `dist/verify-article-structure.browser.js`）导出纯 DOM 版 `fixPreViolations`（不依赖 jsdom）——传真实 Element 原地修复：
+浏览器侧（`.` / `./browser` 出口，webpack 消费 `verify-article-structure`，或 script 标签引 `dist/verify-article-structure.browser.js`）导出纯 DOM 版 `fixPreViolations` / `fixWidthViolations`（不依赖 jsdom）——传真实 Element 原地修复：
 
 ```js
-import { fixPreViolations } from 'verify-article-structure';
+import { fixPreViolations, fixWidthViolations } from 'verify-article-structure';
 
-const report = fixPreViolations(document.querySelector('#js_content'));
-// report: { fixedCount, skippedCount, items: [{ before, after }] }
+const preReport = fixPreViolations(document.querySelector('#js_content'));
+const widthReport = fixWidthViolations(document.querySelector('#js_content'));
+// report: { fixedCount, skippedCount, items: [{ before, after, kind, width?, percent? }] }
 ```
+
+### fixers 注册表 —— 弹窗「修复」按钮显隐（mmbizweb 场景）
+
+三个出口（CLI 不暴露）都额外导出按违规 key 索引的修复器注册表：
+
+- `fixers: Record<string, (root: Element, opts?) => { fixedCount, skippedCount, items }>` —— key 对齐 `verifyArticleStructure` 返回的 `inValidInfo` key（当前 `pre`、`width`）
+- `FIXABLE_RULES: string[]` —— 当前有自动修复器的规则 key 列表
+- `isFixableRule(key: string): boolean` —— 某个违规 key 是否有自动修复器
+
+每个修复器都接受 `{ dryRun: true }`：**不改 DOM、只返回与真实运行一致的报告**（`items` 中 `after === before`）。弹窗按钮的两级判定：
+
+```js
+import { fixers, isFixableRule } from 'verify-article-structure';
+
+const res = verifyArticleStructure(html /* 或直接跑 DOM 版 */);
+const violations = res.inValidInfo || {};
+
+for (const key of Object.keys(violations)) {
+  // 粗判：该规则有没有自动修复器（line-height/opacity 等直接 false → 不显示按钮）
+  if (!isFixableRule(key)) continue;
+  // 细判：dryRun 预演一遍，真有可修的点才显示（全部被豁免/小图标/特殊布局时 fixedCount=0 → 不显示）
+  const probe = fixers[key](document.querySelector('#js_content'), { dryRun: true });
+  if (probe.fixedCount > 0) showFixButton(key);
+}
+```
+
+点击「修复」时去掉 `dryRun` 再调一次即原地修复，`fixedCount` 就是实际修复数。
 
 命令行侧随 bin 一起发布：`npx verify-article-structure fix ./article.html --out=./fixed.html`。
 
@@ -225,7 +271,7 @@ pnpm fix ./article.html --out=./fixed.html
 | 修复成功（不区分是否有违规，总是输出修复结果） | 0 |
 | 执行异常（读取来源失败 / jsdom 解析失败等） | 2 |
 
-> 修复统计（`pre: N 处已修复，M 处保持原样`）走 **stderr**，stdout 是纯 HTML。
+> 修复统计（`pre: N 处已修复，M 处保持原样` / `width: N 处已修复，M 处保持原样`）走 **stderr**，stdout 是纯 HTML。
 
 ## 探针（probe）
 
@@ -286,6 +332,7 @@ cli/
 │   ├── layout.ts             # 布局阶段：sandbox 多屏测量 + width/line-height/pre/height 判定
 │   ├── fix/                  # 规则修复函数（每规则一个 fix*Violations）
 │   │   ├── pre.ts            # pre → p（规范 1.8，保属性保内容、剔除 white-space）
+│   │   ├── width.ts          # 固定宽度 img → 居中块 / 表格 th → 百分比（规范 1.4）
 │   │   └── index.ts          # barrel
 │   └── rules/                # 每规则一个纯函数文件 + 共享 helpers
 │       ├── font-family.ts / opacity.ts / caret-color.ts / line-height.ts
@@ -311,7 +358,7 @@ cli/
 ├── tests/
 │   ├── cli.test.ts           # check E2E 测试（5 个）
 │   ├── clean.test.ts         # dedupe E2E 测试（8 个）
-│   ├── fix.test.ts           # fix E2E 测试（6 个）
+│   ├── fix.test.ts           # fix E2E + fixers/dryRun 测试（16 个）
 │   ├── behavior/regression.test.ts  # badcases/goodcases 行为回归
 │   └── fixtures/
 └── dist/                     # esbuild 产物（自建，不再读 ../dist）

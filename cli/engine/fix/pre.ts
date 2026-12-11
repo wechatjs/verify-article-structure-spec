@@ -38,6 +38,12 @@ export interface PreFixReport {
 export interface PreFixOptions {
   /** Custom outerHTML cleaner (defaults to el.outerHTML verbatim). */
   getCleanOuterHTML?: (el: any) => string;
+  /**
+   * Compute the report WITHOUT mutating the DOM. Lets the UI precheck
+   * fixability (e.g. only show a 修复 button when fixedCount > 0). In dry-run
+   * items carry `after = before` since nothing is mutated.
+   */
+  dryRun?: boolean;
 }
 
 /** Text made of only whitespace / zero-width chars counts as empty. */
@@ -65,15 +71,24 @@ function looksLikeCodeBlock(el: any): boolean {
 }
 
 /**
+ * Decide whether this <pre> would be converted (guards only, no mutation).
+ * Shared by the real fix and the dry-run precheck.
+ */
+function wouldFixPre(pre: any): boolean {
+  if (!hasVisibleText(pre)) return false;
+  if (looksLikeCodeBlock(pre)) return false;
+  const style = pre.style;
+  if (style && (isScrollableX(style) || isWhiteSpaceWrapping(style))) return false;
+  return true;
+}
+
+/**
  * Fix one <pre> in place: rename to <p>, copy attributes (minus white-space
  * declarations), move all children over. Returns the new <p> or null when the
  * pre must be kept as-is.
  */
 function fixOnePre(pre: any, doc: Document): any | null {
-  if (!hasVisibleText(pre)) return null;
-  if (looksLikeCodeBlock(pre)) return null;
-  const style = pre.style;
-  if (style && (isScrollableX(style) || isWhiteSpaceWrapping(style))) return null;
+  if (!wouldFixPre(pre)) return null;
 
   const p = doc.createElement('p');
   for (const attr of Array.from(pre.attributes) as Attr[]) {
@@ -115,6 +130,15 @@ export function fixPreViolations(root: any, opts: PreFixOptions = {}): PreFixRep
     // Snapshot BEFORE mutating: fixOnePre moves the children out first, so a
     // post-hoc outerHTML of the detached <pre> would be an empty shell.
     const before = getCleanOuterHTML(pre);
+    if (opts.dryRun) {
+      if (wouldFixPre(pre)) {
+        report.fixedCount += 1;
+        report.items.push({ before, after: before });
+      } else {
+        report.skippedCount += 1;
+      }
+      continue;
+    }
     const fixed = fixOnePre(pre, doc);
     if (fixed) {
       report.fixedCount += 1;
