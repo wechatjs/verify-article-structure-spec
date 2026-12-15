@@ -62,7 +62,12 @@ export interface LayoutViolationItem {
   violateRules?: string;
   childHeight?: number;
   parentHeight?: number;
-  /** Structure rules: `data-violation-id` values stamped on every offending node of this paragraph. */
+  /**
+   * `data-violation-id` values of the offending node(s) behind this item. Output for every rule
+   * (structure rules list all nodes of the paragraph; style / darkmode rules list their one node).
+   * Absent only when the node could not be stamped (e.g. `height-nodisplay` measured in the
+   * layout sandbox copy on an unstamped node) — callers then fall back to paragraphIndex.
+   */
   violationIds?: string[];
 }
 

@@ -198,6 +198,7 @@ verify-article-structure-spec/
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 0.2.36 | 2026-12-15 | 所有规则的条目统一输出 `violationIds`：`width` / `line-height` / `pre` / `height` / `caret-color` / `opacity` / `animate-begin` / `text-align` 的条目此前只带单数 `violationId` 且在最终过滤时被丢掉，现在输出为 `violationIds: [id]`；暗色模式各类条目给违规节点补盖 `data-violation-id` 并输出 `violationIds`；在布局沙箱副本里测出的条目（`height-nodisplay`、`line-height` 的兜底检测）只沿用原文里已盖的 id，不再给副本节点补造。调用方对任意规则都可按 id 取到违规节点（如只高亮溢出的那张图片）。节点未能标识的条目不带 `violationIds`，调用方退回按段号定位 |
 | 0.2.35 | 2026-12-15 | 结构类问题（`nodeLeaf` / `spanLeaf` / `nestNodes`）归不出段号的违规节点，如果自己包着段落（如最外层带 `nodeleaf` 的卡片容器），归到它包住的第一个段落，不再返回 `paragraphIndex: -1`；节点的 `violationIds` 不变，调用方仍按 id 取到容器本身 |
 | 0.2.34 | 2026-12-15 | 结构类问题（`nodeLeaf` / `spanLeaf` / `nestNodes`）的条目新增 `violationIds`：引擎在每个违规节点上盖 `data-violation-id`，并把归属该条目的全部 id 随条目输出。调用方拿到的常是检测结果序列化后再解析的 DOM（无法持有节点引用），此前只能自行按段号反查节点，与引擎的归属规则不一致时会定位不到（例如不在段落列表内、`paragraphIndex` 为 `-1` 的违规容器）。按 id 取节点即可与引擎完全一致。`getCleanOuterHTML` 仍会剥掉该标记 |
 | 0.2.31 | 2026-12-02 | 新增修复能力（检查之外的「检测 → 修复」闭环）：`fix` CLI 子命令 + npm `./fix` 子路径导出（CJS/ESM 双格式）`runFix(html) → { html, reports }`，主包新增浏览器可用的 `fixPreViolations(element)`；首个修复规则为 `pre`（规范 1.8）：非代码用途 `<pre>` 转为 `<p>`，保留属性与子节点、剔除行内 `white-space`，含 `<code>` / 可横向滚动 / `pre-wrap` / 空文本的 pre 保持原样 |

@@ -9,10 +9,11 @@ import { domUtils } from './dom.js';
 import { deleteNestNode } from './nest.js';
 import { propertyRules } from './rules-text.js';
 import { getInvalidNodes } from './collect.js';
-import { detectLayoutIssues } from './layout.js';
+import { detectLayoutIssues, getCleanOuterHTML } from './layout.js';
 import { fixPreViolations } from './fix/pre.js';
 import { fixWidthViolations } from './fix/width.js';
 import { checkNodeLeafViolations, checkSpanLeafViolations } from './rules/index.js';
+import { stampViolationIds } from './violation-id.js';
 import type { VerifyOpts, VerifyResult, ViolationEntry } from './types.js';
 
 // Reverse-lookup the paragraph index for a node via the nearest data-blockidx
@@ -196,19 +197,26 @@ async function verifyArticleStructure(articleBody: any, opts: VerifyOpts = {}): 
     darkmodeResult.forEach((item: any) => {
       if (!item || !item.key) return;
       if (!byKey[item.key]) byKey[item.key] = { violateRules: item.violateRules || '', items: [] };
+      // item.outerHTML 缺失时取节点自身；此时样式检测已给节点盖过章，用引擎的
+      // 清洗函数剥掉 data-blockidx / data-violation-id，与其他规则的条目一致
+      const outerHTML = item.outerHTML || (item.dom ? getCleanOuterHTML(item.dom) : '');
+      // 用违规 dom 节点反查真实段号（mp-darkmode 不返回段落信息，旧逻辑
+      // `|| 0` 把所有 item 兜底成第 1 段，编辑器「定位」按钮全部跳错）。
+      // dom 已在原始容器上，data-blockidx 由 getInvalidNodes 盖章，可反查。
+      // 找不到时返回 -1（诚实未知），不要假装成第 1 段。
+      const paragraphIndex = resolveParagraphIndex(item.dom, paragraphList);
       byKey[item.key].items.push({
-        outerHTML: item.outerHTML || (item.dom ? item.dom.outerHTML : ''),
-        // 用违规 dom 节点反查真实段号（mp-darkmode 不返回段落信息，旧逻辑
-        // `|| 0` 把所有 item 兜底成第 1 段，编辑器「定位」按钮全部跳错）。
-        // dom 已在原始容器上，data-blockidx 由 getInvalidNodes 盖章，可反查。
-        // 找不到时返回 -1（诚实未知），不要假装成第 1 段。
-        paragraphIndex: resolveParagraphIndex(item.dom, paragraphList),
+        // 条目文本里不出现定位标记（见上面 outerHTML 的取法）
+        outerHTML,
+        paragraphIndex,
+        // 暗色模式条目此前没有节点 id，调用方只能按段号定位、高亮整段
+        violationIds: stampViolationIds(item.dom, paragraphIndex),
       });
     });
     Object.assign(layoutIssues, byKey);
   }
 
-  // Aggregate: keep only paragraphIndex/outerHTML/rules/thIndex per item.
+  // Aggregate: keep only paragraphIndex/outerHTML/rules/thIndex/violationIds per item.
   const filteredInfo: Record<string, ViolationEntry> = {};
   for (const [property, issueGroup] of Object.entries(layoutIssues)) {
     filteredInfo[property] = {
@@ -217,7 +225,13 @@ async function verifyArticleStructure(articleBody: any, opts: VerifyOpts = {}): 
         const filtered: any = { paragraphIndex: item.paragraphIndex, outerHTML: item.outerHTML };
         if (item.rules) filtered.rules = item.rules;
         if (item.thIndex !== undefined) filtered.thIndex = item.thIndex;
-        if (item.violationIds && item.violationIds.length) filtered.violationIds = item.violationIds;
+        // 所有规则统一输出复数 violationIds：结构类条目带的就是复数；样式类条目
+        // 的节点同样盖了 data-violation-id，只是带的是单数 violationId，此前在
+        // 这里被丢掉，调用方对图片溢出等行只能退回按段号定位。
+        const violationIds = item.violationIds && item.violationIds.length
+          ? item.violationIds
+          : (item.violationId ? [item.violationId] : null);
+        if (violationIds) filtered.violationIds = violationIds;
         return filtered;
       }),
     };

@@ -446,11 +446,18 @@ async function detectLayoutIssues(
   const overflowResult = checkChildHeightOverflow(sandbox, parentRect);
   let heightIssues: any[] = [];
   if (overflowResult) {
+    // 嫌疑节点在布局沙箱副本里（由 articleBody.outerHTML 解析而来），只能沿用原文里
+    // 已盖的 data-violation-id；原文没盖过的不补造——补在副本上，调用方的 DOM 里取不到。
+    const stampedId = overflowResult.suspectAncestor
+      && typeof overflowResult.suspectAncestor.getAttribute === 'function'
+      ? overflowResult.suspectAncestor.getAttribute('data-violation-id')
+      : null;
     heightIssues.push({
       violateRules: propertyRules['height-nodisplay'],
       outerHTML: overflowResult.suspectAncestor ? getShellHTML(overflowResult.suspectAncestor) : '',
       childHeight: overflowResult.childHeight,
       parentHeight: overflowResult.parentHeight,
+      violationIds: stampedId ? [stampedId] : undefined,
     });
   }
 
@@ -598,25 +605,20 @@ async function detectLayoutIssues(
     if (preOverflowItems.length > 0) optimizedIssues['pre'] = { violateRules: propertyRules['pre'], items: preOverflowItems };
   }
 
-  // Merge computed-style fallback overlap hits into line-height (distinct violationIds, no dup).
+  // Merge computed-style fallback overlap hits into line-height (no dup).
   if (fallbackItems.length > 0) {
-    let localCounter = 0;
     if (!optimizedIssues['line-height']) optimizedIssues['line-height'] = { violateRules: propertyRules['line-height-overlapping'], items: [] };
     fallbackItems.forEach(it => {
       const paragraphIndex = findParagraphIndexInSandbox(it.node);
       // -1 = unknown paragraph (do not silently degrade to 0).
       const safePIdx = paragraphIndex >= 0 ? paragraphIndex : -1;
-      let violationId: string | null = null;
+      // 兜底节点在布局沙箱副本里（由 articleBody.outerHTML 解析而来），只能沿用原文里
+      // 已盖的 data-violation-id；此前在这里给副本节点补造的 id 只存在于沙箱中，随条目
+      // 输出后调用方在原文里取不到节点。原文没盖过的节点不带 id，调用方退回按段号定位。
       const node = it.node;
-      if (node && typeof node.getAttribute === 'function' && typeof node.setAttribute === 'function') {
-        const existing = node.getAttribute('data-violation-id');
-        if (existing) {
-          violationId = existing;
-        } else {
-          violationId = `violation-${safePIdx}-${localCounter++}-${Date.now()}`;
-          node.setAttribute('data-violation-id', violationId);
-        }
-      }
+      const violationId = node && typeof node.getAttribute === 'function'
+        ? (node.getAttribute('data-violation-id') || null)
+        : null;
       optimizedIssues['line-height'].items.push({
         violationId,
         paragraphIndex: safePIdx,
