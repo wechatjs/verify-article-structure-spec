@@ -267,6 +267,14 @@ const badcases = [
     desc: '#2.3 section[nodeleaf] - 容器内直接包裹 section 等非白名单节点',
   },
   {
+    id: 'nodeleaf-nested-section-real',
+    url: '',
+    localOnly: true,
+    relatedRule: 'node-leaf',
+    expectInvalidKeys: ['nodeLeaf'],
+    desc: '#2.3 section[nodeleaf] - 线上真实 badcase：nodeleaf 容器内直接包裹 section',
+  },
+  {
     id: 'spanleaf-nested-section',
     url: '',
     localOnly: true,
