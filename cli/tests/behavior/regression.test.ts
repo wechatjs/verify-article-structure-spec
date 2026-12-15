@@ -182,4 +182,60 @@ describe('cli vendored engine — behavior regression (spec badcases/goodcases)'
     });
     expect(counts).toEqual([1, 0, 1, 0]);
   }, 120000);
+
+  // 结构类问题（nodeLeaf 等）：每个违规节点盖 data-violation-id，同行全部 id 随条目输出，
+  // 调用方按 id 取节点即可与引擎的归属一致（序列化再解析的 DOM 无法持有节点引用）。
+  test('structure violations expose violationIds matching the stamped offending nodes', async () => {
+    const observed = await page!.evaluate(async () => {
+      const container = document.createElement('div');
+      container.innerHTML = [
+        '<p>甲</p>',
+        '<section nodeleaf="" data-para-index="2"><section>bad</section></section>',
+        '<p>乙</p>',
+        '<section nodeleaf=""><section>bad outer</section><section nodeleaf=""><section>bad inner</section></section></section>',
+      ].join('');
+      const result = await (window as any).verifyArticleStructure(container);
+      const items = result.inValidInfo.nodeLeaf?.items ?? [];
+      return {
+        items,
+        stamped: Array.from(container.querySelectorAll('[data-violation-id]')).map(
+          (n: Element) => n.getAttribute('data-violation-id'),
+        ),
+        nodeleafCount: container.querySelectorAll('[nodeleaf]').length,
+        otherKeys: Object.keys(result.inValidInfo).filter((k: string) => k !== 'nodeLeaf'),
+      };
+    });
+
+    expect(observed.nodeleafCount).toBe(3);
+    // 带 data-para-index 的容器归第 3 段（引擎最优先读编辑器段落编号）；
+    // 不在引擎段落列表内、祖先链上也没有段号标记的容器返回 -1（诚实未知），逐节点各成一条
+    expect(observed.items.map((it: any) => it.paragraphIndex).sort((a: number, b: number) => a - b))
+      .toEqual([-1, -1, 2]);
+    observed.items.forEach((it: any) => expect(it.violationIds).toHaveLength(1));
+
+    const paraIdxItem = observed.items.find((it: any) => it.paragraphIndex === 2);
+    expect(paraIdxItem.violationIds).toHaveLength(1);
+
+    const allIds = observed.items.flatMap((it: any) => it.violationIds);
+    expect(new Set(allIds).size).toBe(3);
+    expect(observed.stamped.slice().sort()).toEqual(allIds.slice().sort());
+
+    // 段落内的两个违规容器（外层 + 内层）：不论引擎把它们聚成几条，每个节点的 id 都唯一且全部输出
+    const inParagraph = await page!.evaluate(async () => {
+      const container = document.createElement('div');
+      container.innerHTML = '<p style="line-height: 20px;">'
+        + '<section nodeleaf=""><section>bad outer</section>'
+        + '<section nodeleaf=""><section>bad inner</section></section></section></p>';
+      const result = await (window as any).verifyArticleStructure(container);
+      const items = result.inValidInfo.nodeLeaf?.items ?? [];
+      return {
+        ids: items.flatMap((it: any) => it.violationIds ?? []),
+        stamped: Array.from(container.querySelectorAll('[data-violation-id]'))
+          .map((n: Element) => n.getAttribute('data-violation-id')),
+      };
+    });
+    expect(inParagraph.ids).toHaveLength(2);
+    expect(new Set(inParagraph.ids).size).toBe(2);
+    expect(inParagraph.stamped.slice().sort()).toEqual(inParagraph.ids.slice().sort());
+  }, 120000);
 });
