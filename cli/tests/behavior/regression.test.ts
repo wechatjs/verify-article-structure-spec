@@ -208,9 +208,9 @@ describe('cli vendored engine — behavior regression (spec badcases/goodcases)'
 
     expect(observed.nodeleafCount).toBe(3);
     // 带 data-para-index 的容器归第 3 段（引擎最优先读编辑器段落编号）；
-    // 不在引擎段落列表内、祖先链上也没有段号标记的容器返回 -1（诚实未知），逐节点各成一条
+    // 后两个容器不在段落列表内，但自己包着段落 → 归到各自包住的第一个段落（第 4、5 段）
     expect(observed.items.map((it: any) => it.paragraphIndex).sort((a: number, b: number) => a - b))
-      .toEqual([-1, -1, 2]);
+      .toEqual([2, 3, 4]);
     observed.items.forEach((it: any) => expect(it.violationIds).toHaveLength(1));
 
     const paraIdxItem = observed.items.find((it: any) => it.paragraphIndex === 2);
@@ -237,5 +237,28 @@ describe('cli vendored engine — behavior regression (spec badcases/goodcases)'
     expect(inParagraph.ids).toHaveLength(2);
     expect(new Set(inParagraph.ids).size).toBe(2);
     expect(inParagraph.stamped.slice().sort()).toEqual(inParagraph.ids.slice().sort());
+  }, 120000);
+
+  // 最外层容器（如带 nodeleaf 的卡片）包着多个段落：此前归不出段号（-1），现在归到它包住的第一个段落
+  test('a violating wrapper that contains paragraphs is attributed to its first inner paragraph', async () => {
+    const observed = await page!.evaluate(async () => {
+      const container = document.createElement('div');
+      container.innerHTML = '<p style="line-height: 20px;">甲</p>'
+        + '<section nodeleaf="" style="border: 1px solid rgb(199, 199, 199); padding: 8px;">'
+        + '<section style="line-height: 20px;"><p><span>乙</span></p></section>'
+        + '<section style="line-height: 20px;"><p><span>丙</span></p></section>'
+        + '</section>'
+        + '<p style="line-height: 20px;">丁</p>';
+      const result = await (window as any).verifyArticleStructure(container);
+      const items = result.inValidInfo.nodeLeaf?.items ?? [];
+      const wrapper = container.querySelector('section[nodeleaf]') as Element;
+      return { items, wrapperId: wrapper.getAttribute('data-violation-id') };
+    });
+
+    expect(observed.items.length).toBeGreaterThanOrEqual(1);
+    const wrapperItem = observed.items.find((it: any) => it.violationIds.includes(observed.wrapperId));
+    expect(wrapperItem).toBeTruthy();
+    // 归到容器包住的第一个段落（第 2 段，paragraphIndex=1），不再是 -1
+    expect(wrapperItem.paragraphIndex).toBe(1);
   }, 120000);
 });

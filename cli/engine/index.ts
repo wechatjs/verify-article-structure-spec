@@ -76,7 +76,14 @@ function aggregateStructureViolations(
     const node = item && item.node ? item.node : item;
     if (!node) return;
 
-    const paragraphIndex = resolveParagraphIndex(node, paragraphList);
+    let paragraphIndex = resolveParagraphIndex(node, paragraphList);
+    // 归不出段号的违规节点如果自己包着段落（如最外层带 nodeleaf 的卡片容器），
+    // 归到它包住的第一个段落：resolveParagraphIndex 只认「段落包含节点」，
+    // 对「节点包含段落」的容器一律返回 -1，调用方只能显示成「未归属到段落」。
+    if (paragraphIndex === -1 && typeof node.contains === 'function') {
+      const firstInside = paragraphList.findIndex((p: any) => p && typeof p.contains === 'function' && node.contains(p));
+      if (firstInside >= 0) paragraphIndex = firstInside;
+    }
     const outerHTML = (item && item.outerHTML) || node.outerHTML || '';
     const key = paragraphIndex !== undefined && paragraphIndex !== -1 ? `p_${paragraphIndex}` : node;
     // 每个违规节点都盖 data-violation-id，并把同一行（同一段号）的全部 id 一起输出：
