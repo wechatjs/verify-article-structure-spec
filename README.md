@@ -198,6 +198,7 @@ verify-article-structure-spec/
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 0.2.34 | 2026-12-15 | 结构类问题（`nodeLeaf` / `spanLeaf` / `nestNodes`）的条目新增 `violationIds`：引擎在每个违规节点上盖 `data-violation-id`，并把归属该条目的全部 id 随条目输出。调用方拿到的常是检测结果序列化后再解析的 DOM（无法持有节点引用），此前只能自行按段号反查节点，与引擎的归属规则不一致时会定位不到（例如不在段落列表内、`paragraphIndex` 为 `-1` 的违规容器）。按 id 取节点即可与引擎完全一致。`getCleanOuterHTML` 仍会剥掉该标记 |
 | 0.2.31 | 2026-12-02 | 新增修复能力（检查之外的「检测 → 修复」闭环）：`fix` CLI 子命令 + npm `./fix` 子路径导出（CJS/ESM 双格式）`runFix(html) → { html, reports }`，主包新增浏览器可用的 `fixPreViolations(element)`；首个修复规则为 `pre`（规范 1.8）：非代码用途 `<pre>` 转为 `<p>`，保留属性与子节点、剔除行内 `white-space`，含 `<code>` / 可横向滚动 / `pre-wrap` / 空文本的 pre 保持原样 |
 | 0.2.30 | 2026-11-12 | `mp-darkmode` 依赖跨大版本升至 `2.0.0-alpha.4`（原 `1.2.3-alpha.6`）；同步更新 `cli/pnpm-lock.yaml`，移除旧版本带入、新版本不再需要的 `color@5.0.3` / `color-convert@3.1.3` / `color-string@2.1.4` 等传递依赖；CLI 自身代码未改动 |
 | 0.2.28 | 2026-11-03 | 包名由内网 `@tencent/verify-article-structure` 改为公网 `verify-article-structure` 并首次发布至 registry.npmjs.org；新增 GitHub Actions 自动发版（PR 合并 main 且 `cli/package.json` 变更时自动构建、测试、发包、打 tag、建 Release） |

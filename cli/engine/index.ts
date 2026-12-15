@@ -70,6 +70,7 @@ function aggregateStructureViolations(
   ruleText: string,
 ): ViolationEntry {
   const byPara = new Map<any, any>();
+  let counter = 0;
 
   items.forEach((item: any) => {
     const node = item && item.node ? item.node : item;
@@ -78,9 +79,26 @@ function aggregateStructureViolations(
     const paragraphIndex = resolveParagraphIndex(node, paragraphList);
     const outerHTML = (item && item.outerHTML) || node.outerHTML || '';
     const key = paragraphIndex !== undefined && paragraphIndex !== -1 ? `p_${paragraphIndex}` : node;
+    // 每个违规节点都盖 data-violation-id，并把同一行（同一段号）的全部 id 一起输出：
+    // 调用方（如结构检测弹窗）拿到的往往不是引擎检测的那份 DOM，而是它序列化后再解析的副本，
+    // 无法持有节点引用；按 id 取节点才能与引擎的归属完全一致，不必自己反查段号。
+    let violationId: string | null = null;
+    if (typeof node.getAttribute === 'function' && typeof node.setAttribute === 'function') {
+      violationId = node.getAttribute('data-violation-id')
+        || `violation-${paragraphIndex}-${counter++}-${Date.now()}`;
+      node.setAttribute('data-violation-id', violationId);
+    }
     const exist = byPara.get(key);
     if (!exist || (exist.outerHTML || '').length < outerHTML.length) {
-      byPara.set(key, { paragraphIndex, outerHTML });
+      byPara.set(key, {
+        paragraphIndex,
+        outerHTML,
+        // 换成更外层的节点时，先前已登记的 id 不能丢：它们同属这一行
+        violationIds: (exist && exist.violationIds ? exist.violationIds.slice() : [])
+          .concat(violationId ? [violationId] : []),
+      });
+    } else if (violationId && exist.violationIds && !exist.violationIds.includes(violationId)) {
+      exist.violationIds.push(violationId);
     }
   });
 
@@ -192,6 +210,7 @@ async function verifyArticleStructure(articleBody: any, opts: VerifyOpts = {}): 
         const filtered: any = { paragraphIndex: item.paragraphIndex, outerHTML: item.outerHTML };
         if (item.rules) filtered.rules = item.rules;
         if (item.thIndex !== undefined) filtered.thIndex = item.thIndex;
+        if (item.violationIds && item.violationIds.length) filtered.violationIds = item.violationIds;
         return filtered;
       }),
     };

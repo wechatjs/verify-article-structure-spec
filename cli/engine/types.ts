@@ -62,6 +62,8 @@ export interface LayoutViolationItem {
   violateRules?: string;
   childHeight?: number;
   parentHeight?: number;
+  /** Structure rules: `data-violation-id` values stamped on every offending node of this paragraph. */
+  violationIds?: string[];
 }
 
 export interface DarkmodeViolationItem {
