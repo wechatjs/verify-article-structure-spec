@@ -39,6 +39,12 @@ jobs:
         with:
           node-version: 20
           registry-url: 'https://registry.npmjs.org/'
+          # pnpm store 缓存（与 test.yml 同款配置）：没有缓存时 publish 每次全量冷装，
+          # runner ↔ registry 网络稍有抖动就会把 install 拖到 30 分钟甚至挂死
+          # （v0.2.38 发包 attempt 1/2 连续两次卡死在安装依赖，均被迫取消）。
+          # CI 全量测试有同款缓存，装依赖秒级完成。
+          cache: 'pnpm'
+          cache-dependency-path: cli/pnpm-lock.yaml
 
       - name: 检测 cli/package.json 是否变更
         id: detect
