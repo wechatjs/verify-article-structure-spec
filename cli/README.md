@@ -1,6 +1,6 @@
 # verify-article-structure-cli
 
-基于 **puppeteer 真实浏览器**的文章结构检测 CLI，对指定 HTML 文件检测已实现的规则（含布局类规则 `height-nodisplay` / `width` 差异 / `height:0` / `line-height` 实测叠字），并输出违规结果；`dedupe` 还能清理冗余嵌套。
+基于 **puppeteer 真实浏览器**的文章结构检测 CLI，对指定 HTML 文件检测已实现的规则（含布局类规则 `height-nodisplay` / `width` 差异 / `height:0` / `line-height` 实测叠字 / `margin` 负外边距遮挡），并输出违规结果；`dedupe` 还能清理冗余嵌套。
 
 当前 CLI 尚未接入规范第 3 章的字体检测，以及第 2.2、2.3 节的 `span[leaf]` / `section[nodeleaf]` 结构检测。`redundant-node` 仅预留文案和跳过的用例，尚未纳入规范或实现检测。检测通过并不代表已覆盖规范全部要求。
 
@@ -329,7 +329,7 @@ cli/
 │   ├── nest.ts               # 嵌套检测（deleteNestNode isTest 模式）
 │   ├── dom.ts                # isMarkNode / specialTags / isEmptyParagraph
 │   ├── collect.ts            # 收集阶段：段落 BFS + 调各规则 checker
-│   ├── layout.ts             # 布局阶段：sandbox 多屏测量 + width/line-height/pre/height 判定
+│   ├── layout.ts             # 布局阶段：sandbox 多屏测量 + width/line-height/pre/height/margin 判定
 │   ├── fix/                  # 规则修复函数（每规则一个 fix*Violations）
 │   │   ├── pre.ts            # pre → p（规范 1.8，保属性保内容、剔除 white-space）
 │   │   ├── width.ts          # 固定宽度 img → 居中块 / 表格 th → 百分比（规范 1.4）
@@ -337,6 +337,7 @@ cli/
 │   └── rules/                # 每规则一个纯函数文件 + 共享 helpers
 │       ├── font-family.ts / opacity.ts / caret-color.ts / line-height.ts
 │       ├── width.ts / text-align.ts / animate-begin.ts / height-zero.ts / pre.ts
+│       ├── margin-negative.ts # 负 margin 遮挡候选（px/pt 静态判阈值，其余单位交布局阶段实测）
 │       ├── helpers.ts        # getInlineStyleValue / isTransparentRgba
 │       ├── types.ts          # RuleContext / RuleCandidate
 │       └── index.ts          # barrel

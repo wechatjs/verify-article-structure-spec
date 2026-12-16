@@ -247,6 +247,15 @@ const badcases = [
     desc: '#1.8 pre - 使用 <pre> 包裹正文导致移动端文字不换行',
   },
 
+  // ===== margin =====
+  {
+    id: 'nfEH2XJnMMC7YNNUoroFTg',
+    url: 'https://mp.weixin.qq.com/s/nfEH2XJnMMC7YNNUoroFTg',
+    relatedRule: 'margin',
+    expectInvalidKeys: ['margin'],
+    desc: '#1.9 margin - 负 margin-top（-46.67%）把广告 SVG 区块整体拉起，遮挡正文文字',
+  },
+
   // ===== darkmode =====
   {
     id: 'issue8-darkmode-no-gradient',

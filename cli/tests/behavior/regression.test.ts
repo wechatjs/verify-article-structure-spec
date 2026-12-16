@@ -154,6 +154,44 @@ describe('cli vendored engine — behavior regression (spec badcases/goodcases)'
     }, 120000);
   });
 
+  describe('negative margin occlusion (#1.9)', () => {
+    // 遮挡阈值：任一方向计算后 ≤ -50px 才提示；小于 50px 的微调、SVG 内部元素、
+    // data-ignore-margin 子树豁免均不提示。百分比无法静态换算，交给沙箱实测。
+    // 真实案例形态：负 margin 区块与段落平级、内部是 SVG/图片等非块级内容
+    // （getParaList 对含块级子元素的容器会递归下钻，margin 需落在段落根上）。
+    const wrap = (marginStyle: string, extra = '') =>
+      `<section><p><span leaf="">上文文字，可能被下方上移的区块遮挡</span></p></section>` +
+      `<section${extra} style="${marginStyle}"><span leaf="">下文文字</span></section>`;
+    const scenarios = [
+      { name: 'flag: px margin-top -100px', html: wrap('margin-top: -100px;'), count: 1 },
+      { name: 'flag: shorthand margin -46.67% 0 0 (real ad-occlusion case)', html: wrap('margin: -46.67% 0 0;max-width: 100%;'), count: 1 },
+      { name: 'flag: boundary -50px counts as occlusion', html: wrap('margin-top: -50px;'), count: 1 },
+      { name: 'flag: margin-left -60px via shorthand', html: wrap('margin: 0 0 0 -60px;'), count: 1 },
+      { name: 'pass: small -8px fine-tuning', html: wrap('margin-top: -8px;'), count: 0 },
+      { name: 'pass: -49px below threshold', html: wrap('margin-top: -49px;'), count: 0 },
+      { name: 'pass: positive margins', html: wrap('margin: 10px 8px 8px;'), count: 0 },
+      { name: 'pass: data-ignore-margin exempts subtree', html: wrap('margin-top: -150px;', ' data-ignore-margin'), count: 0 },
+      {
+        name: 'pass: negative margin inside svg has no layout effect',
+        html: `<p>文本<svg viewBox="0 0 100 100"><g style="margin-top: -100px;"><circle r="5"/></g></svg></p>`,
+        count: 0,
+      },
+    ];
+
+    test.each(scenarios)('$name', async ({ html, count }) => {
+      const result = await runVerify(page!, html);
+      // 只断言 margin 规则本身：大负 margin 会连带压塌沙箱高度、同时触发
+      // height-nodisplay（对这类破损布局是合理提示），keys 不做全等断言。
+      expect(result.inValidInfo['margin']?.items ?? []).toHaveLength(count);
+      if (count > 0) {
+        expect(Object.keys(result.inValidInfo)).toContain('margin');
+        expect(result.isValid).toBe(false);
+      } else {
+        expect(result.inValidInfo['margin']).toBeUndefined();
+      }
+    }, 120000);
+  });
+
   // #45: srcless <img /> must not trigger the 5s hard wait in waitForImagesToLoad.
   test('srcless img does not hit the 5s image-wait timeout', async () => {
     const html = loadFixture('srcless-img-no-wait', 'goodcases');

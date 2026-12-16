@@ -10,6 +10,7 @@ export const propertyRules: Record<string, string> = {
   'width': '当前内容存在特殊排版，可能在不同屏幕下出现居中不一致、宽度差异或溢出问题，请核实显示是否正常（参考文档 #1.4 width）',
   'animate-begin': '该动画 begin 包含 touchstart 触摸事件，但未包含 click 点击事件，PC 端可能无法通过鼠标触发播放，请确认交互是否符合预期（参考文档 #1.7 begin）',
   'height-nodisplay': '内容实际高度超出容器设定的 height 限制，溢出部分可能在移动端被裁切，请核实显示是否正常（参考文档 #1.5.2 内容溢出容器）',
+  'margin': '该元素存在超过 50px 的负外边距（margin），元素会与上方或相邻内容重叠，可能遮挡正文文字，请核实显示是否正常（参考文档 #1.9 margin）',
   'line-height-overlapping': '行间距（line-height）设置较小，多行文本可能存在重叠，请核实阅读效果是否正常（参考文档 #1.3 line-height）',
   'nest-level': '当前内容 DOM 嵌套层级较深，存在冗余的重复嵌套结构，可能影响渲染表现，请核实（参考文档 #2.1 嵌套层级限制）',
   // Reserved copy: this rule has no spec chapter or CLI implementation yet.
