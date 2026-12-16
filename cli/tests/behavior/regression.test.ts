@@ -221,6 +221,36 @@ describe('cli vendored engine — behavior regression (spec badcases/goodcases)'
     expect(counts).toEqual([1, 0, 1, 0]);
   }, 120000);
 
+  // darkmode 容器违规归属（对齐结构类兜底）：渐变挂在「包着段落」的容器上
+  // → 归第一个被包段（不再「未归属到段落」）；渐变挂在叶子段自己身上
+  // → 直接归该段；条目带 id 且与 DOM 盖章一一对应（0.2.36 起统一输出）。
+  test('darkmode violations on paragraph-wrapping containers are attributed and carry violationIds', async () => {
+    const observed = await page!.evaluate(async () => {
+      const container = document.createElement('div');
+      // 容器 A：直接持有块级 <p> → 段落切分时被拆开，自己不占段号（包住段 0、1）
+      // 叶子 B：只含 inline span → 自己就是一段（段 2）
+      container.innerHTML =
+        '<section style="background-image: linear-gradient(to right, rgb(219, 231, 251), rgb(255, 255, 255)); padding: 15px;">'
+        + '<p>第一段</p><p>第二段</p></section>'
+        + '<section style="background-image: linear-gradient(to right, rgb(219, 231, 251), rgb(255, 255, 255));"><span>只有内联文字</span></section>';
+      const result = await (window as any).verifyArticleStructure(container);
+      const items = result.inValidInfo['darkmode-no-gradient']?.items ?? [];
+      return {
+        paras: items.map((it: any) => it.paragraphIndex),
+        allHaveIds: items.every((it: any) => Array.isArray(it.violationIds) && it.violationIds.length > 0),
+        stamped: Array.from(container.querySelectorAll('[data-violation-id]'))
+          .map((n: Element) => n.getAttribute('data-violation-id')),
+        outputIds: items.flatMap((it: any) => it.violationIds ?? []),
+      };
+    });
+    // 容器 A 包住段 0、1 → 归第一个被包段 0；叶子 B 自己是段 2 → 直接归属
+    expect(observed.paras.sort((a: number, b: number) => a - b)).toEqual([0, 2]);
+    expect(observed.allHaveIds).toBe(true);
+    // 输出的 id 与 DOM 盖章一一对应（无重复、无遗漏）
+    expect(new Set(observed.stamped).size).toBe(2);
+    expect(observed.stamped.slice().sort()).toEqual(observed.outputIds.slice().sort());
+  }, 120000);
+
   // 结构类问题（nodeLeaf 等）：每个违规节点盖 data-violation-id，同行全部 id 随条目输出，
   // 调用方按 id 取节点即可与引擎的归属一致（序列化再解析的 DOM 无法持有节点引用）。
   test('structure violations expose violationIds matching the stamped offending nodes', async () => {

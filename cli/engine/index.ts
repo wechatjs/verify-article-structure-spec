@@ -204,7 +204,17 @@ async function verifyArticleStructure(articleBody: any, opts: VerifyOpts = {}): 
       // `|| 0` 把所有 item 兜底成第 1 段，编辑器「定位」按钮全部跳错）。
       // dom 已在原始容器上，data-blockidx 由 getInvalidNodes 盖章，可反查。
       // 找不到时返回 -1（诚实未知），不要假装成第 1 段。
-      const paragraphIndex = resolveParagraphIndex(item.dom, paragraphList);
+      let paragraphIndex = resolveParagraphIndex(item.dom, paragraphList);
+      // 归不出段号但自己包着段落的容器（如整卡渐变背景的卡片壳），归到它
+      // 包住的第一个段落——与结构类规则的兜底对齐。此前缺这层兜底，弹窗里
+      // 渐变条目整排显示「未归属到段落」。真·空容器（一段都不包）保持 -1，
+      // 不假装成第 1 段。
+      if (paragraphIndex === -1 && item.dom && typeof item.dom.contains === 'function') {
+        const firstInside = paragraphList.findIndex(
+          (p: any) => p && typeof p.contains === 'function' && item.dom.contains(p),
+        );
+        if (firstInside >= 0) paragraphIndex = firstInside;
+      }
       byKey[item.key].items.push({
         // 条目文本里不出现定位标记（见上面 outerHTML 的取法）
         outerHTML,
