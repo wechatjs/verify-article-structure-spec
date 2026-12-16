@@ -10,6 +10,7 @@ export { checkWidthViolation } from './width.js';
 export { checkTextAlignViolation } from './text-align.js';
 export { checkAnimateBeginViolation } from './animate-begin.js';
 export { checkHeightZeroViolation } from './height-zero.js';
+export { checkMarginNegativeViolation } from './margin-negative.js';
 export { checkPreViolation } from './pre.js';
 export { checkNodeLeafViolations } from './node-leaf.js';
 export { checkSpanLeafViolations } from './span-leaf.js';

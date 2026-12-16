@@ -38,10 +38,20 @@ export interface PreFinding {
   screenWidth: number;
 }
 
+export interface MarginFinding {
+  violationId: string;
+  screenWidth: number;
+  /** Computed px values per side (negative numbers for negative margins). */
+  margins: { top: number; right: number; bottom: number; left: number };
+  /** Any side <= -50px on this screen. */
+  isOccluding: boolean;
+}
+
 export interface ScreenFindings {
   width: WidthFinding[];
   'line-height': LineHeightFinding[];
   pre?: PreFinding[];
+  margin?: MarginFinding[];
 }
 
 export interface StyleViolationItem {

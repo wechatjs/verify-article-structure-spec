@@ -3,7 +3,7 @@
 // 调试日志由 opts.debugSandbox 控制，不再用硬编码开关
 
 import { propertyRules, WIDTH_DETAIL_RULES } from './rules-text.js';
-import type { InvalidNode, ScreenFindings, ViolationEntry, WidthFinding, LineHeightFinding, PreFinding } from './types.js';
+import type { InvalidNode, ScreenFindings, ViolationEntry, WidthFinding, LineHeightFinding, PreFinding, MarginFinding } from './types.js';
 
 interface DetectLayoutOpts {
   screenConfigs?: { width: number; style: { width: string } }[];
@@ -437,6 +437,7 @@ async function detectLayoutIssues(
   const textAlignNodes = invalidNodes.filter(n => n.property === 'text-align');
   const animateBeginNodes = invalidNodes.filter(n => n.property === 'animate-begin');
   const preNodes = invalidNodes.filter(n => n.property === 'pre');
+  const marginNodes = invalidNodes.filter(n => n.property === 'margin');
   const heightZeroNodes = invalidNodes.filter(n => n.property === 'height');
 
   // Height overflow: one pass under the first screen config.
@@ -535,6 +536,30 @@ async function detectLayoutIssues(
       const finding: PreFinding = { violationId, isOverflowing, screenWidth: config.width };
       allScreenFindings[violationId].pre!.push(finding);
     });
+
+    // Occlusion: computed margins resolve %/em/... against the containing block,
+    // so the same written value overlaps more on wider screens. Threshold: any
+    // side <= -50px on any screen (50px 以内的小幅负 margin 是常见微调，放过).
+    marginNodes.forEach(nodeInfo => {
+      const violationId = nodeInfo.violationId;
+      if (!violationId) return;
+      const cloned = sandbox.querySelector(`[data-violation-id="${violationId}"]`);
+      if (!cloned) return;
+      const cs = getComputedStyle(cloned);
+      const margins = {
+        top: parseFloat(cs.marginTop as any),
+        right: parseFloat(cs.marginRight as any),
+        bottom: parseFloat(cs.marginBottom as any),
+        left: parseFloat(cs.marginLeft as any),
+      };
+      const isOccluding = (['top', 'right', 'bottom', 'left'] as const).some(
+        side => Number.isFinite(margins[side]) && margins[side] <= -50,
+      );
+      if (!allScreenFindings[violationId]) allScreenFindings[violationId] = { width: [], 'line-height': [] };
+      if (!allScreenFindings[violationId].margin) allScreenFindings[violationId].margin = [];
+      const finding: MarginFinding = { violationId, screenWidth: config.width, margins, isOccluding };
+      allScreenFindings[violationId].margin!.push(finding);
+    });
   }
 
   const optimizedIssues: Record<string, ViolationEntry> = {};
@@ -603,6 +628,38 @@ async function detectLayoutIssues(
       }
     });
     if (preOverflowItems.length > 0) optimizedIssues['pre'] = { violateRules: propertyRules['pre'], items: preOverflowItems };
+  }
+
+  // Margin occlusion: keep candidates hit on at least one screen; report the
+  // worst (most negative) computed side so users can gauge the overlap depth.
+  if (marginNodes.length > 0) {
+    const marginItems: any[] = [];
+    marginNodes.forEach(marginNode => {
+      const violationId = marginNode.violationId;
+      if (!violationId) return;
+      const findings = allScreenFindings[violationId];
+      if (!findings || !findings.margin || !findings.margin.length) return;
+      const hits = findings.margin.filter(f => f.isOccluding);
+      if (!hits.length) return;
+      let worstSide = 'top';
+      let worstPx = 0;
+      hits.forEach(f => {
+        (['top', 'right', 'bottom', 'left'] as const).forEach(side => {
+          const px = f.margins[side];
+          if (Number.isFinite(px) && px < worstPx) {
+            worstPx = px;
+            worstSide = side;
+          }
+        });
+      });
+      marginItems.push({
+        violationId,
+        paragraphIndex: marginNode.paragraphIndex,
+        outerHTML: getCleanOuterHTML(marginNode.node),
+        rules: `实测 ${worstSide} 方向 margin ≈ ${Math.round(worstPx)}px（超过 -50px 遮挡阈值），元素与相邻内容重叠`,
+      });
+    });
+    if (marginItems.length > 0) optimizedIssues['margin'] = { violateRules: propertyRules['margin'], items: marginItems };
   }
 
   // Merge computed-style fallback overlap hits into line-height (no dup).
