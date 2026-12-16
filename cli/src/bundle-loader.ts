@@ -1,5 +1,6 @@
 // Build / load the engine's browser single-file IIFE bundle.
 
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,6 +60,18 @@ export async function loadBrowserBundle(): Promise<string> {
   const esbuild = await import('esbuild');
   const entry = resolveEngineEntry();
   fs.mkdirSync(path.dirname(CLI_BUNDLE_PATH), { recursive: true });
-  esbuild.buildSync(buildBundleOptions(entry, CLI_BUNDLE_PATH) as Parameters<typeof esbuild.buildSync>[0]);
+  // vitest 并行 worker 会各自调用 loadBrowserBundle：直接 buildSync 写目标文件时，
+  // 并发读者会读到写了一半的 bundle，page.evaluate 注入报
+  // 「SyntaxError: Unexpected identifier 'window'」（main CI #19 实际踩中）。
+  // 修复：写随机后缀临时文件后原子 rename——读者要么拿到完整旧文件、要么
+  // 拿到完整新文件，永远拿不到半截。vitest 线程池共享 pid，不能用 pid 做后缀。
+  const tmpPath = `${CLI_BUNDLE_PATH}.tmp-${randomUUID()}`;
+  try {
+    esbuild.buildSync(buildBundleOptions(entry, tmpPath) as Parameters<typeof esbuild.buildSync>[0]);
+    fs.renameSync(tmpPath, CLI_BUNDLE_PATH);
+  } finally {
+    // rename 成功后 tmp 已不存在；构建中途抛错时清掉残留
+    fs.rmSync(tmpPath, { force: true });
+  }
   return fs.readFileSync(CLI_BUNDLE_PATH, 'utf8');
 }
