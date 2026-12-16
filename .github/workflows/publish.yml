@@ -46,6 +46,15 @@ jobs:
           cache: 'pnpm'
           cache-dependency-path: cli/pnpm-lock.yaml
 
+      # Puppeteer 的 Chrome 缓存（与 test.yml 同款）：prepublishOnly 的全量测试需要真实浏览器，
+      # 未安装时 vitest 报 Could not find Chrome (ver. 121.0.6167.85)。
+      # key 里的版本号与 cli/package.json 的 puppeteer 版本对应，升级 puppeteer 时换 key
+      - name: 缓存 Puppeteer Chrome
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/puppeteer
+          key: puppeteer-${{ runner.os }}-chrome-118
+
       - name: 检测 cli/package.json 是否变更
         id: detect
         run: |
@@ -106,6 +115,11 @@ jobs:
         if: steps.detect.outputs.changed == 'true' && steps.should.outputs.should == 'true'
         working-directory: cli
         run: pnpm install --frozen-lockfile
+
+      - name: 安装 Puppeteer Chrome
+        if: steps.detect.outputs.changed == 'true' && steps.should.outputs.should == 'true'
+        working-directory: cli
+        run: pnpm exec puppeteer browsers install chrome@121.0.6167.85
 
       - name: 发布（prepublishOnly 自动执行 build + 全量测试）
         if: steps.should.outputs.should == 'true'
