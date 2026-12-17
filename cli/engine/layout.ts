@@ -630,8 +630,7 @@ async function detectLayoutIssues(
     if (preOverflowItems.length > 0) optimizedIssues['pre'] = { violateRules: propertyRules['pre'], items: preOverflowItems };
   }
 
-  // Margin occlusion: keep candidates hit on at least one screen; report the
-  // worst (most negative) computed side so users can gauge the overlap depth.
+  // Margin occlusion: keep candidates hit on at least one screen.
   if (marginNodes.length > 0) {
     const marginItems: any[] = [];
     marginNodes.forEach(marginNode => {
@@ -641,22 +640,11 @@ async function detectLayoutIssues(
       if (!findings || !findings.margin || !findings.margin.length) return;
       const hits = findings.margin.filter(f => f.isOccluding);
       if (!hits.length) return;
-      let worstSide = 'top';
-      let worstPx = 0;
-      hits.forEach(f => {
-        (['top', 'right', 'bottom', 'left'] as const).forEach(side => {
-          const px = f.margins[side];
-          if (Number.isFinite(px) && px < worstPx) {
-            worstPx = px;
-            worstSide = side;
-          }
-        });
-      });
       marginItems.push({
         violationId,
         paragraphIndex: marginNode.paragraphIndex,
         outerHTML: getCleanOuterHTML(marginNode.node),
-        rules: `实测 ${worstSide} 方向 margin ≈ ${Math.round(worstPx)}px（超过 -50px 遮挡阈值），元素与相邻内容重叠`,
+        rules: '元素重叠遮挡',
       });
     });
     if (marginItems.length > 0) optimizedIssues['margin'] = { violateRules: propertyRules['margin'], items: marginItems };
