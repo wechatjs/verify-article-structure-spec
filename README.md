@@ -198,6 +198,7 @@ verify-article-structure-spec/
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 0.2.40 | 2026-12-17 | fix 扩展与新增：`width` 修复器覆盖普通容器固定宽度（≥375px → `width:100%`）、表格固定宽度与行内单元格 px 宽度换算、水平正 margin 超窄屏溢出归零、图片超大 `max-width` px 改写为 `100%`；新增 `caret-color`（移除透明声明）、`animate-begin`（`touchstart` 追加 `; click`）、`height`（`height:0` 含文字改 `auto`）三个自动修复器，CLI、`./fix` 与浏览器导出的 `fixers` 注册表同步接入 |
 | 0.2.39 | 2026-12-17 | fix 新增 `margin` 负外边距遮挡自动修复（规范 1.9）：只把触发遮挡的负侧改为 `0px`，不整条删除 `margin`，保留其他侧正常间距与 `auto` 居中；小幅负 margin / `data-ignore-margin` / `<svg>` 内部保持原样。CLI、`./fix` 与浏览器导出的 `fixers.margin` 同步接入 |
 | 0.2.38 | 2026-12-16 | darkmode 容器违规归第一个被包段，消除「未归属到段落」 |
 | 0.2.37 | 2026-12-16 | 新增 #1.9 margin 负外边距遮挡检测：任一方向外边距 ≤ -50px 判定为遮挡风险，支持 `data-ignore-margin` 豁免 |

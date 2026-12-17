@@ -167,7 +167,7 @@ Usage: pnpm dedupe <file.html> [options]   # dedupe
 
 ## fix —— 规则修复
 
-`fix` 是检测的下一环：check 报「哪条规则违规」，fix 直接「改掉违规点」并输出修复后的 HTML（当前已实现 `margin`、`pre` 与 `width`，后续规则逐步接入）。
+`fix` 是检测的下一环：check 报「哪条规则违规」，fix 直接「改掉违规点」并输出修复后的 HTML（当前已实现 `margin`、`pre`、`width`、`caret-color`、`animate-begin`、`height`，后续规则逐步接入）。
 
 ### 已实现：pre（规范 1.8）
 
@@ -182,20 +182,49 @@ Usage: pnpm dedupe <file.html> [options]   # dedupe
 
 ### 已实现：width（规范 1.4）
 
-编辑器在图片或表格列上写死像素宽度，导致「居中布局不一致 / 宽度差异 / 溢出」。修复策略：**保留原像素宽度，改成响应式**：
+编辑器在图片、表格或容器上写死像素宽度，或使用过大的水平外边距，导致「居中布局不一致 / 宽度差异 / 溢出」。修复策略：**保留作者排版意图，改成响应式**：
 
-- **图片**：行内图片写死 `width: 644.922px` 后会与文字挤在同一行，宽屏左偏、窄屏被压成整行。修复 = 追加 `display: block` + `margin-left/right: auto`（必要时补 `max-width: 100%`），图片独占一行、任意屏幕居中。
-- **表格 `<th>`**：固定像素列宽（内联 `style`、HTML `width` 属性或 `data-colwidth`）按表头行像素总和换算成百分比（200+400px → 33.33%/66.67%），保比例、天然响应式。
+- **图片**：行内图片写死 `width: 644.922px` 后会与文字挤在同一行，宽屏左偏、窄屏被压成整行。修复 = 追加 `display: block` + `margin-left/right: auto`（必要时补 `max-width: 100%`），图片独占一行、任意屏幕居中。内联 `max-width` 写成超大 px（如 `max-width: 858px !important` 压过响应式上限）时改写为 `max-width: 100%`（保留 `!important`）。
+- **表格与单元格**：表格自身固定 px 宽度（如 `width: 577px`）改为 `width: 100%`；行内单元格固定像素列宽（内联 `style`、HTML `width` 属性或 `data-colwidth`）按该行像素总和换算成百分比（200+400px → 33.33%/66.67%）。部分单元格缺省的混合行，缺失列按已知列的平均宽度补齐（81+224+? → 17.7%/48.96%/33.33%）。
+- **普通容器**：非图片 / 非 SVG / 非表格元素上的大固定宽度（≥ 375px，最窄检测屏幕）改为 `width: 100%`（缺少 `box-sizing` 时补 `border-box`），宽屏不再左偏留白、窄屏不再被压满。
+- **水平 margin 溢出**：左右正 margin 之和超过 375px 时（如 `margin-left: 294pt`），从最大的一侧开始把 margin 归零，直到剩余水平 margin 能放进最窄屏幕；`auto` 居中与纵向间距保留。
 
 以下保持原样：
 
 - 无固定像素宽度（`auto` / `%` / `calc` / `vw` / `em` 等）
 - 固定宽度 < 375px 的小图（图标 / 头像，改成块级会打断行内文字流）
+- 固定宽度 < 375px 的普通容器（圆点 / 色条 / 间隔 / 卡片内层小容器等装饰元素）
 - 位于 `inline-block` / `flex` / `grid` / `float` 卡片布局内的图片（该布局是刻意的，auto margin 语义不同）
-- 带 `data-ignore-width` 豁免标记
+- 带 `data-ignore-width` 豁免标记（节点及其子树）
+- `<svg>` 内部元素
 - `ProseMirror-separator`（编辑器光标占位）
 - 已是 `display: block` 且左右 margin 为 `auto`（幂等）
-- 列宽不统一的表头行（只换算全部为数字像素的行）
+- 行内混用 px 与显式非 px 宽度（百分比 / auto / calc）的表格行
+- 小于 375px 的普通水平 margin（正常缩进 / 居中留白）
+
+### 已实现：caret-color（规范 1.2）
+
+内联 `caret-color` 被设为透明（如 `rgba(0, 0, 0, 0)`）会导致编辑时光标不可见。修复 = **移除这条透明声明**，回退浏览器默认可见光标，其余内联样式保持不变；非透明 `caret-color` 不动。
+
+### 已实现：animate-begin（规范 1.7）
+
+SVG SMIL 动画（`animate` / `animateTransform` / `animateMotion`）的 `begin` 只写了 `touchstart`、没有 `click`，PC 端鼠标无法触发。修复 = **在 `begin` 末尾追加 `; click`**（已有分号结尾时不重复加分号）：
+
+- `begin="touchstart"` → `begin="touchstart; click"`
+- `begin="touchstart+0.05; 2s"` → `begin="touchstart+0.05; 2s; click"`
+
+已包含 `click` 的 `begin` 保持原样。
+
+### 已实现：height（规范 1.5.1）
+
+容器设置 `height: 0` / `height: 0px` 但内部有文字，移动端文字会被隐藏。修复 = **把 `height` 改为 `auto`**，保留其他内联样式。
+
+以下保持原样：
+
+- 无文字内容的容器（仅有图片 / 空白）
+- `<svg>` 内部元素
+- SVG 交互容器内（`data-mode="svg"`，含自身及后代）
+- 其他非 0 的 height
 
 ### 已实现：margin（规范 1.9）
 
@@ -224,18 +253,31 @@ const { runFix } = require('verify-article-structure/fix');
 const { html, reports } = runFix(sourceHtml);
 // html         修复后的 HTML 字符串（不包 <body>，fragment 原样往返）
 // reports.pre   { fixedCount, skippedCount, items: [{ before, after }] }
-// reports.width { fixedCount, skippedCount, items: [{ before, after, kind, width?, percent? }] }
+// reports.width { fixedCount, skippedCount, items: [{ before, after, kind, width?, percent?, sides?, previous? }] }
 // reports.margin { fixedCount, skippedCount, items: [{ before, after, sides, previous }] }
+// reports['caret-color']  { fixedCount, skippedCount, items: [{ before, after }] }
+// reports['animate-begin'] { fixedCount, skippedCount, items: [{ before, after, previous, value }] }
+// reports.height { fixedCount, skippedCount, items: [{ before, after, previous }] }
 ```
 
-浏览器侧（`.` / `./browser` 出口，webpack 消费 `verify-article-structure`，或 script 标签引 `dist/verify-article-structure.browser.js`）导出纯 DOM 版 `fixPreViolations` / `fixWidthViolations` / `fixMarginViolations`（不依赖 jsdom）——传真实 Element 原地修复：
+浏览器侧（`.` / `./browser` 出口，webpack 消费 `verify-article-structure`，或 script 标签引 `dist/verify-article-structure.browser.js`）导出纯 DOM 版 `fixPreViolations` / `fixWidthViolations` / `fixMarginViolations` / `fixCaretColorViolations` / `fixAnimateBeginViolations` / `fixHeightViolations`（不依赖 jsdom）——传真实 Element 原地修复：
 
 ```js
-import { fixPreViolations, fixWidthViolations, fixMarginViolations } from 'verify-article-structure';
+import {
+  fixPreViolations,
+  fixWidthViolations,
+  fixMarginViolations,
+  fixCaretColorViolations,
+  fixAnimateBeginViolations,
+  fixHeightViolations,
+} from 'verify-article-structure';
 
 const preReport = fixPreViolations(document.querySelector('#js_content'));
 const widthReport = fixWidthViolations(document.querySelector('#js_content'));
 const marginReport = fixMarginViolations(document.querySelector('#js_content'));
+const caretReport = fixCaretColorViolations(document.querySelector('#js_content'));
+const animateReport = fixAnimateBeginViolations(document.querySelector('#js_content'));
+const heightReport = fixHeightViolations(document.querySelector('#js_content'));
 // report: { fixedCount, skippedCount, items: [{ before, after, ... }] }
 ```
 
@@ -243,7 +285,7 @@ const marginReport = fixMarginViolations(document.querySelector('#js_content'));
 
 三个出口（CLI 不暴露）都额外导出按违规 key 索引的修复器注册表：
 
-- `fixers: Record<string, (root: Element, opts?) => { fixedCount, skippedCount, items }>` —— key 对齐 `verifyArticleStructure` 返回的 `inValidInfo` key（当前 `margin`、`pre`、`width`）
+- `fixers: Record<string, (root: Element, opts?) => { fixedCount, skippedCount, items }>` —— key 对齐 `verifyArticleStructure` 返回的 `inValidInfo` key（当前 `margin`、`pre`、`width`、`caret-color`、`animate-begin`、`height`）
 - `FIXABLE_RULES: string[]` —— 当前有自动修复器的规则 key 列表
 - `isFixableRule(key: string): boolean` —— 某个违规 key 是否有自动修复器
 
@@ -287,7 +329,7 @@ pnpm fix ./article.html --out=./fixed.html
 | 修复成功（不区分是否有违规，总是输出修复结果） | 0 |
 | 执行异常（读取来源失败 / jsdom 解析失败等） | 2 |
 
-> 修复统计（`pre: N 处已修复，M 处保持原样` / `width: N 处已修复，M 处保持原样` / `margin: N 处已修复，M 处保持原样`）走 **stderr**，stdout 是纯 HTML。
+> 修复统计（`pre: N 处已修复，M 处保持原样` / `width: ...` / `margin: ...` / `caret-color: ...` / `animate-begin: ...` / `height: ...`）走 **stderr**，stdout 是纯 HTML。
 
 ## 探针（probe）
 

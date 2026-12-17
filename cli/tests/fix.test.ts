@@ -191,7 +191,7 @@ describe('fix CLI (E2E)', () => {
     expect(res.stdout).not.toContain('max-width: 100%');
   });
 
-  test('skips images inside inline-block / flex card layouts', () => {
+  test('skips images inside inline-block / flex card layouts (fixed container is made responsive)', () => {
     const p = writeFixture(
       'fix-width-img-skip.html',
       [
@@ -202,8 +202,12 @@ describe('fix CLI (E2E)', () => {
     );
     const res = runFix([p]);
     expect(res.code).toBe(0);
-    // only the plain-paragraph image is repaired
-    expect(res.stderr).toContain('width: 1 处已修复，2 处保持原样');
+    // the 578px card container + the plain-paragraph image are repaired;
+    // the two card-layout images stay skipped
+    expect(res.stderr).toContain('width: 2 处已修复，2 处保持原样');
+    // container became responsive
+    expect(res.stdout).toContain('width: 100%');
+    expect(res.stdout).toContain('box-sizing: border-box');
   });
 
   test('converts table th fixed px widths to percentages of the row (style + width attr)', () => {
@@ -223,9 +227,9 @@ describe('fix CLI (E2E)', () => {
     expect(res.stderr).toContain('width: 2 处已修复');
   });
 
-  test('skips non-uniform table header rows', () => {
+  test('handles table header rows with missing widths by distributing the remainder', () => {
     const p = writeFixture(
-      'fix-width-th-skip.html',
+      'fix-width-th-mixed.html',
       [
         '<table><thead><tr>',
         '<th style="width: 200px;">列1</th>',
@@ -235,8 +239,109 @@ describe('fix CLI (E2E)', () => {
     );
     const res = runFix([p]);
     expect(res.code).toBe(0);
+    expect(res.stdout).toContain('width: 50%');
+    expect(res.stderr).toContain('width: 2 处已修复，0 处保持原样');
+  });
+
+  test('skips table rows mixing px widths with explicit non-px widths', () => {
+    const p = writeFixture(
+      'fix-width-th-skip.html',
+      [
+        '<table><thead><tr>',
+        '<th style="width: 200px;">列1</th>',
+        '<th style="width: 50%;">列2</th>',
+        '</tr></thead></table>',
+      ].join('\n'),
+    );
+    const res = runFix([p]);
+    expect(res.code).toBe(0);
     expect(res.stdout).toContain('width: 200px');
     expect(res.stderr).toContain('width: 0 处已修复，1 处保持原样');
+  });
+
+  test('rewrites oversized inline max-width on images to 100% (keeping !important)', () => {
+    const p = writeFixture(
+      'fix-width-img-maxwidth-px.html',
+      [
+        '<section style="text-align: start;">',
+        '<img data-w="1280" style="vertical-align: bottom; max-width: 858px !important; width: 624px; height: 385px;" />',
+        '<img data-w="630" style="max-width:858px !important;vertical-align:bottom;" />',
+        '</section>',
+      ].join('\n'),
+    );
+    const res = runFix([p]);
+    expect(res.code).toBe(0);
+    expect(res.stdout).not.toContain('858px');
+    expect(res.stdout).toContain('max-width: 100% !important');
+    expect(res.stdout).toContain('display: block');
+    expect(res.stderr).toContain('width: 2 处已修复');
+  });
+
+  test('makes large fixed-width non-table containers 100% and leaves small decorations alone', () => {
+    const p = writeFixture(
+      'fix-width-container.html',
+      [
+        '<section style="padding: 27px;display: inline-block;width: 566.438px;">',
+        '<section style="width: 253.422px;height: 5px;background-color: red;"></section>',
+        '<section style="width: 6px;height: 6px;border-radius: 100px;"></section>',
+        '</section>',
+        '<section data-ignore-width style="width: 578px;">豁免</section>',
+      ].join('\n'),
+    );
+    const res = runFix([p]);
+    expect(res.code).toBe(0);
+    expect(res.stdout).toContain('width: 100%');
+    expect(res.stdout).toContain('box-sizing: border-box');
+    // small decorative widths stay untouched
+    expect(res.stdout).toContain('width: 253.422px');
+    expect(res.stdout).toContain('width: 6px');
+    // opted-out container untouched
+    expect(res.stdout).toContain('data-ignore-width');
+    expect(res.stdout).toContain('width: 578px');
+    expect(res.stderr).toContain('width: 1 处已修复，1 处保持原样');
+  });
+
+  test('converts fixed-width tables and row cell px widths to responsive percentages', () => {
+    const p = writeFixture(
+      'fix-width-table.html',
+      [
+        '<table style="table-layout: fixed; width: 577px;"><tbody>',
+        '<tr><td colspan="2" width="246" style="padding: 0pt 5.4pt;">A</td><td colspan="2" width="246">B</td></tr>',
+        '<tr><td width="123">1</td><td data-colwidth="123">2</td><td style="width: 123px;">3</td><td>4</td></tr>',
+        '</tbody></table>',
+      ].join('\n'),
+    );
+    const res = runFix([p]);
+    expect(res.code).toBe(0);
+    expect(res.stdout).toContain('width: 100%');
+    expect(res.stdout).toContain('width: 50%');
+    expect(res.stdout).toContain('width: 25%');
+    expect(res.stdout).not.toContain('577px');
+  });
+
+  test('resets only the offending large horizontal margin side to 0px', () => {
+    const p = writeFixture(
+      'fix-width-margin-overflow.html',
+      [
+        '<p style="margin-left: 294pt;text-align: right;">落款</p>',
+        '<p style="margin: 10px auto 20px;">居中正常</p>',
+        '<p style="margin-left: 40px;margin-right: 20px;">正常缩进</p>',
+        '<p style="margin-left: 400px;margin-right: 400px;">两侧都超</p>',
+        '<p data-ignore-width style="margin-left: 294pt;">豁免</p>',
+      ].join('\n'),
+    );
+    const res = runFix([p]);
+    expect(res.code).toBe(0);
+    expect(res.stdout).toContain('margin-left: 0px');
+    expect(res.stdout).toContain('text-align: right');
+    // auto centering and normal margins preserved
+    expect(res.stdout).toContain('margin: 10px auto 20px');
+    expect(res.stdout).toContain('margin-left: 40px');
+    // both huge sides reset
+    expect(res.stdout.match(/margin-left: 0px/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(res.stdout).toContain('margin-right: 0px');
+    // opted out untouched
+    expect(res.stdout).toContain('margin-left: 294pt');
   });
 
   // ===== margin（负外边距遮挡归零）=====
@@ -278,6 +383,80 @@ describe('fix CLI (E2E)', () => {
     expect(res.stdout).toContain('margin-top: -150px');
     expect(res.stdout).toContain('margin-top: -100px');
   });
+  // ===== caret-color（透明光标移除）=====
+
+  test('removes transparent caret-color declarations and keeps other styles', () => {
+    const p = writeFixture(
+      'fix-caret-color.html',
+      [
+        '<p style="caret-color: rgba(0, 0, 0, 0); font-size: 17px; color: rgb(0, 0, 0);">透明光标段落</p>',
+        '<p style="caret-color: rgba(0,0,0,0)">紧凑写法</p>',
+        '<p style="caret-color: rgb(255, 0, 0);">红色光标保持不变</p>',
+        '<p>普通段落</p>',
+      ].join('\n'),
+    );
+    const res = runFix([p]);
+    expect(res.code).toBe(0);
+    expect(res.stdout).not.toContain('caret-color: rgba(');
+    expect(res.stdout).toContain('font-size: 17px');
+    expect(res.stdout).toContain('color: rgb(0, 0, 0)');
+    expect(res.stdout).toContain('caret-color: rgb(255, 0, 0)');
+    expect(res.stderr).toContain('caret-color: 2 处已修复');
+  });
+
+  // ===== animate-begin（追加 click）=====
+
+  test('appends click to touchstart-only SVG animate begin attributes', () => {
+    const p = writeFixture(
+      'fix-animate-begin.html',
+      [
+        '<svg viewBox="0 0 100 100">',
+        '<animate attributeName="x" begin="touchstart" dur="1s"></animate>',
+        '<animate attributeName="opacity" begin="touchstart+0.05; 2s" dur="1s"></animate>',
+        '<animateTransform attributeName="transform" type="translate" begin="touchstart;" dur="1s"></animateTransform>',
+        '<animate attributeName="x" begin="touchstart; click" dur="1s"></animate>',
+        '<animate attributeName="x" begin="click" dur="1s"></animate>',
+        '</svg>',
+      ].join('\n'),
+    );
+    const res = runFix([p]);
+    expect(res.code).toBe(0);
+    expect(res.stdout).toContain('begin="touchstart; click"');
+    expect(res.stdout).toContain('begin="touchstart+0.05; 2s; click"');
+    expect(res.stdout).toContain('begin="touchstart; click"');
+    // animateTransform (camelCase SVG tag) was also fixed
+    expect(res.stdout).toContain('animateTransform');
+    expect(res.stdout).not.toContain('begin="touchstart;"');
+    // already having click is untouched (no doubled `click`)
+    expect(res.stdout).not.toContain('click; click');
+    expect(res.stderr).toContain('animate-begin: 3 处已修复');
+  });
+
+  // ===== height（height:0 含文字 → auto）=====
+
+  test('changes height:0 containers with visible text to height:auto', () => {
+    const p = writeFixture(
+      'fix-height-zero.html',
+      [
+        '<section style="height: 0; visibility: visible;"><span leaf="">移动端不可见的文字</span></section>',
+        '<section style="height: 0px; color: red;">零像素高度</section>',
+        '<section style="height: 0;"><span leaf=""><br /></span></section>',
+        '<section style="height: 0;"><img src="x.png" /></section>',
+        '<section data-mode="svg" style="height: 0;">SVG 交互文字</section>',
+        '<section style="height: 10px;"><svg viewBox="0 0 10 10"><text style="height: 0;">SVG 内部文字</text></svg></section>',
+        '<section style="height: 10px;">正常高度</section>',
+      ].join('\n'),
+    );
+    const res = runFix([p]);
+    expect(res.code).toBe(0);
+    expect(res.stdout.match(/height: auto/g)?.length).toBe(2);
+    expect(res.stdout).toContain('visibility: visible');
+    expect(res.stdout).toContain('color: red');
+    // no-text / SVG-mode / inside-SVG / normal-height containers untouched
+    expect(res.stdout.match(/height: 0/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(res.stdout).toContain('height: 10px');
+    expect(res.stderr).toContain('height: 2 处已修复');
+  });
 });
 
 // ===== fixers registry + dryRun（弹窗“修复”按钮显隐判定）=====
@@ -290,9 +469,13 @@ describe('fixer registry (programmatic)', () => {
     expect(isFixableRule('margin')).toBe(true);
     expect(isFixableRule('pre')).toBe(true);
     expect(isFixableRule('width')).toBe(true);
+    expect(isFixableRule('caret-color')).toBe(true);
+    expect(isFixableRule('animate-begin')).toBe(true);
+    expect(isFixableRule('height')).toBe(true);
     // rules without an auto-fixer must answer false (popup hides the button)
     expect(isFixableRule('line-height')).toBe(false);
     expect(isFixableRule('opacity')).toBe(false);
+    expect(isFixableRule('height-nodisplay')).toBe(false);
     expect(isFixableRule('')).toBe(false);
     // no prototype pollution
     expect(isFixableRule('constructor')).toBe(false);
@@ -300,7 +483,10 @@ describe('fixer registry (programmatic)', () => {
     expect(FIXABLE_RULES).toContain('margin');
     expect(FIXABLE_RULES).toContain('pre');
     expect(FIXABLE_RULES).toContain('width');
-    expect(FIXABLE_RULES).toHaveLength(3);
+    expect(FIXABLE_RULES).toContain('caret-color');
+    expect(FIXABLE_RULES).toContain('animate-begin');
+    expect(FIXABLE_RULES).toContain('height');
+    expect(FIXABLE_RULES).toHaveLength(6);
   });
 
   test('dryRun reports would-fix counts without mutating the DOM', () => {
@@ -327,6 +513,14 @@ describe('fixer registry (programmatic)', () => {
 
     const marginReport = fixers.margin(body, { dryRun: true })!;
     expect(marginReport.fixedCount).toBe(1);
+    expect(body.innerHTML).toBe(snapshot);
+
+    const caretReport = fixers['caret-color'](body, { dryRun: true })!;
+    expect(caretReport.fixedCount).toBe(0);
+    const animateReport = fixers['animate-begin'](body, { dryRun: true })!;
+    expect(animateReport.fixedCount).toBe(0);
+    const heightReport = fixers.height(body, { dryRun: true })!;
+    expect(heightReport.fixedCount).toBe(0);
     expect(body.innerHTML).toBe(snapshot);
   });
 
@@ -356,12 +550,39 @@ describe('fixer registry (programmatic)', () => {
     expect(realDom.innerHTML).toContain('margin-top: 0px');
   });
 
+  test('second run on already-fixed output reports zero fixed (idempotent)', () => {
+    const html = [
+      '<section style="width: 566px; padding: 20px;"><p style="margin-left: 294pt;text-align: right;">落款</p></section>',
+      '<img data-w="1000" style="width: 600px; max-width: 858px !important;" />',
+      '<table style="table-layout: fixed; width: 577px;"><tr><td width="200">A</td><td width="200">B</td></tr></table>',
+      '<p style="caret-color: rgba(0, 0, 0, 0);">文字</p>',
+      '<svg viewBox="0 0 10 10"><animate attributeName="x" begin="touchstart"></animate></svg>',
+      '<section style="height: 0;">高度为零文字</section>',
+    ].join('\n');
+    const first = new JSDOM(html).window.document.body;
+    expect(fixers.width(first)!.fixedCount).toBeGreaterThan(0);
+    expect(fixers.margin(first)!.fixedCount).toBe(0);
+    expect(fixers['caret-color'](first)!.fixedCount).toBe(1);
+    expect(fixers['animate-begin'](first)!.fixedCount).toBe(1);
+    expect(fixers.height(first)!.fixedCount).toBe(1);
+
+    const second = new JSDOM(first.innerHTML).window.document.body;
+    expect(fixers.width(second)!.fixedCount).toBe(0);
+    expect(fixers.margin(second)!.fixedCount).toBe(0);
+    expect(fixers['caret-color'](second)!.fixedCount).toBe(0);
+    expect(fixers['animate-begin'](second)!.fixedCount).toBe(0);
+    expect(fixers.height(second)!.fixedCount).toBe(0);
+  });
+
   test('dryRun on an already-clean article reports zero fixed', () => {
     const dom = new JSDOM('<p>普通正文</p><img style="width: 100%;" />');
     const body = dom.window.document.body;
     expect(fixers.pre(body, { dryRun: true })!.fixedCount).toBe(0);
     expect(fixers.width(body, { dryRun: true })!.fixedCount).toBe(0);
     expect(fixers.margin(body, { dryRun: true })!.fixedCount).toBe(0);
+    expect(fixers['caret-color'](body, { dryRun: true })!.fixedCount).toBe(0);
+    expect(fixers['animate-begin'](body, { dryRun: true })!.fixedCount).toBe(0);
+    expect(fixers.height(body, { dryRun: true })!.fixedCount).toBe(0);
     expect(body.innerHTML).toBe('<p>普通正文</p><img style="width: 100%;">');
   });
 });
