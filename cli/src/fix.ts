@@ -25,6 +25,9 @@ const HELP = `文章规则修复 CLI（jsdom 解析 → 按规则修复 → 序�
                       - 图片：追加 display:block + 左右 auto margin（必要时补 max-width:100%）
                       - 表格 th：按表头行像素总和换算成百分比
                       小图标（<375px）/卡片布局内图片/已豁免/非统一表头行保持原样
+  margin              负外边距遮挡改为 0px（规范 1.9：大负 margin 遮挡正文）。
+                      仅把触发遮挡的负侧归零，保留其他侧正常 margin；
+                      小幅负 margin/SVG 内部/已豁免保持原样
 
 选项:
   --out=<path>        修复后 HTML 写入指定文件（默认写 stdout）
@@ -76,11 +79,13 @@ async function readHtml(args: ParsedArgs): Promise<string> {
 }
 
 /** Print per-rule fix counts to stderr (stdout stays pure HTML). */
-function printReports(reports: { pre: { fixedCount: number; skippedCount: number }; width: { fixedCount: number; skippedCount: number } }): void {
+function printReports(reports: { pre: { fixedCount: number; skippedCount: number }; width: { fixedCount: number; skippedCount: number }; margin: { fixedCount: number; skippedCount: number } }): void {
   const { fixedCount: preFixed, skippedCount: preSkipped } = reports.pre;
   process.stderr.write(`pre: ${preFixed} 处已修复，${preSkipped} 处保持原样（空文本/代码块/可滚动/已换行）\n`);
   const { fixedCount: wFixed, skippedCount: wSkipped } = reports.width;
   process.stderr.write(`width: ${wFixed} 处已修复，${wSkipped} 处保持原样（小图标/已豁免/特殊布局/已居中）\n`);
+  const { fixedCount: mFixed, skippedCount: mSkipped } = reports.margin;
+  process.stderr.write(`margin: ${mFixed} 处已修复，${mSkipped} 处保持原样（小幅微调/已豁免/SVG 内部）\n`);
 }
 
 async function main(args: string[]) {

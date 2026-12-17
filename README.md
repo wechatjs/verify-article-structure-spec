@@ -198,6 +198,9 @@ verify-article-structure-spec/
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 0.2.39 | 2026-12-17 | fix 新增 `margin` 负外边距遮挡自动修复（规范 1.9）：只把触发遮挡的负侧改为 `0px`，不整条删除 `margin`，保留其他侧正常间距与 `auto` 居中；小幅负 margin / `data-ignore-margin` / `<svg>` 内部保持原样。CLI、`./fix` 与浏览器导出的 `fixers.margin` 同步接入 |
+| 0.2.38 | 2026-12-16 | darkmode 容器违规归第一个被包段，消除「未归属到段落」 |
+| 0.2.37 | 2026-12-16 | 新增 #1.9 margin 负外边距遮挡检测：任一方向外边距 ≤ -50px 判定为遮挡风险，支持 `data-ignore-margin` 豁免 |
 | 0.2.36 | 2026-12-15 | 所有规则的条目统一输出 `violationIds`：`width` / `line-height` / `pre` / `height` / `caret-color` / `opacity` / `animate-begin` / `text-align` 的条目此前只带单数 `violationId` 且在最终过滤时被丢掉，现在输出为 `violationIds: [id]`；暗色模式各类条目给违规节点补盖 `data-violation-id` 并输出 `violationIds`；在布局沙箱副本里测出的条目（`height-nodisplay`、`line-height` 的兜底检测）只沿用原文里已盖的 id，不再给副本节点补造。调用方对任意规则都可按 id 取到违规节点（如只高亮溢出的那张图片）。节点未能标识的条目不带 `violationIds`，调用方退回按段号定位 |
 | 0.2.35 | 2026-12-15 | 结构类问题（`nodeLeaf` / `spanLeaf` / `nestNodes`）归不出段号的违规节点，如果自己包着段落（如最外层带 `nodeleaf` 的卡片容器），归到它包住的第一个段落，不再返回 `paragraphIndex: -1`；节点的 `violationIds` 不变，调用方仍按 id 取到容器本身 |
 | 0.2.34 | 2026-12-15 | 结构类问题（`nodeLeaf` / `spanLeaf` / `nestNodes`）的条目新增 `violationIds`：引擎在每个违规节点上盖 `data-violation-id`，并把归属该条目的全部 id 随条目输出。调用方拿到的常是检测结果序列化后再解析的 DOM（无法持有节点引用），此前只能自行按段号反查节点，与引擎的归属规则不一致时会定位不到（例如不在段落列表内、`paragraphIndex` 为 `-1` 的违规容器）。按 id 取节点即可与引擎完全一致。`getCleanOuterHTML` 仍会剥掉该标记 |
