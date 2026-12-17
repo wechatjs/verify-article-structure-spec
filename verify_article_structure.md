@@ -529,18 +529,6 @@ caret-color: rgba(0, 0, 0, 0);
 </section>
 ```
 
-**豁免机制：** 部分创作者会有意使用大负 margin 实现层叠装饰效果（如贴纸叠在标题上、装饰元素压角）。若确认遮挡效果符合预期，可在对应节点上添加 `data-ignore-margin` 属性（值可为空），跳过该节点及其所有子节点的 margin 遮挡检测：
-
-```html
-<!-- 该 section 及其内部所有子元素将跳过 margin 遮挡检测 -->
-<section data-ignore-margin style="margin-top: -150px;">
-  <img src="sticker.png" style="width: 100%;" />
-</section>
-```
-
-`data-ignore-margin` 仅豁免 margin 遮挡检测，不影响 width、line-height、height 等其他规则。请仅在对遮挡效果有明确预期的场景下使用，避免真正的内容遮挡问题被忽略。
-
-
 ## 2、文章结构类
 为保证文章DOM树的清晰与编辑器的解析性能，文章结构需遵循以下基本规则。不符合规则的结构会被编辑器自动删除。
 
