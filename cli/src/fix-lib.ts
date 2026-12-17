@@ -5,6 +5,8 @@
 
 export { runFix } from './fix-runner.js';
 export type { FixRunResult } from './fix-runner.js';
+export { fixMarginViolations } from '../engine/fix/margin.js';
+export type { MarginFixSide, MarginFixItem, MarginFixReport, MarginFixOptions } from '../engine/fix/margin.js';
 export { fixPreViolations } from '../engine/fix/pre.js';
 export type { PreFixItem, PreFixReport, PreFixOptions } from '../engine/fix/pre.js';
 export { fixWidthViolations, DEFAULT_MIN_IMG_WIDTH } from '../engine/fix/width.js';

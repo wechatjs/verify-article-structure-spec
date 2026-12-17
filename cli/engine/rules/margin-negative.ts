@@ -19,7 +19,7 @@ function expandMarginShorthand(value: string): { top: string; right: string; bot
 // A written negative margin that could resolve to <= -50px:
 // - px: |v| >= 50; pt: |v| >= 37.5 (1pt = 4/3 px)
 // - any other unit (%, em, rem, vw, ...) cannot be resolved statically → keep
-function isBigNegativeMargin(raw: string): boolean {
+export function isBigNegativeMargin(raw: string): boolean {
   const v = raw.trim();
   const m = v.match(/^(-?\d*\.?\d+)(px|pt|%)?$/i);
   if (!m) return v.startsWith('-'); // calc()/weird tokens: keep only if clearly negative

@@ -167,7 +167,7 @@ Usage: pnpm dedupe <file.html> [options]   # dedupe
 
 ## fix —— 规则修复
 
-`fix` 是检测的下一环：check 报「哪条规则违规」，fix 直接「改掉违规点」并输出修复后的 HTML（当前已实现 `pre` 与 `width`，后续规则逐步接入）。
+`fix` 是检测的下一环：check 报「哪条规则违规」，fix 直接「改掉违规点」并输出修复后的 HTML（当前已实现 `margin`、`pre` 与 `width`，后续规则逐步接入）。
 
 ### 已实现：pre（规范 1.8）
 
@@ -197,6 +197,20 @@ Usage: pnpm dedupe <file.html> [options]   # dedupe
 - 已是 `display: block` 且左右 margin 为 `auto`（幂等）
 - 列宽不统一的表头行（只换算全部为数字像素的行）
 
+### 已实现：margin（规范 1.9）
+
+元素设置大负 `margin`（任一方向 ≥ 50px）会把区块拉起遮住正文。修复策略：**只把触发遮挡的负侧改为 `0px`**，不整条删除 `margin`——简写里其他侧的正常间距或 `auto` 居中会保留：
+
+- `margin: -46.67% 0 0` → top 归零，其余侧保持 0
+- `margin: 10px 0 -60px 0` → 仅 bottom 归零，top 的 10px 间距保留
+- `margin-left: -60px; margin-right: auto` → 仅 left 归零，`right: auto` 保留
+
+以下保持原样：
+
+- 幅度 < 50px 的负 margin（图标对齐、消除间隙等小幅微调）
+- 带 `data-ignore-margin` 豁免标记
+- `<svg>` 内部元素（margin 不产生布局效果）
+
 ### 外部引用（npm 包 API）
 
 Node 侧走 `./fix` 子路径导出（CJS/ESM 双格式，jsdom 为运行时依赖随包安装）——传 HTML 字符串、返回修复后 HTML：
@@ -211,23 +225,25 @@ const { html, reports } = runFix(sourceHtml);
 // html         修复后的 HTML 字符串（不包 <body>，fragment 原样往返）
 // reports.pre   { fixedCount, skippedCount, items: [{ before, after }] }
 // reports.width { fixedCount, skippedCount, items: [{ before, after, kind, width?, percent? }] }
+// reports.margin { fixedCount, skippedCount, items: [{ before, after, sides, previous }] }
 ```
 
-浏览器侧（`.` / `./browser` 出口，webpack 消费 `verify-article-structure`，或 script 标签引 `dist/verify-article-structure.browser.js`）导出纯 DOM 版 `fixPreViolations` / `fixWidthViolations`（不依赖 jsdom）——传真实 Element 原地修复：
+浏览器侧（`.` / `./browser` 出口，webpack 消费 `verify-article-structure`，或 script 标签引 `dist/verify-article-structure.browser.js`）导出纯 DOM 版 `fixPreViolations` / `fixWidthViolations` / `fixMarginViolations`（不依赖 jsdom）——传真实 Element 原地修复：
 
 ```js
-import { fixPreViolations, fixWidthViolations } from 'verify-article-structure';
+import { fixPreViolations, fixWidthViolations, fixMarginViolations } from 'verify-article-structure';
 
 const preReport = fixPreViolations(document.querySelector('#js_content'));
 const widthReport = fixWidthViolations(document.querySelector('#js_content'));
-// report: { fixedCount, skippedCount, items: [{ before, after, kind, width?, percent? }] }
+const marginReport = fixMarginViolations(document.querySelector('#js_content'));
+// report: { fixedCount, skippedCount, items: [{ before, after, ... }] }
 ```
 
 ### fixers 注册表 —— 弹窗「修复」按钮显隐（mmbizweb 场景）
 
 三个出口（CLI 不暴露）都额外导出按违规 key 索引的修复器注册表：
 
-- `fixers: Record<string, (root: Element, opts?) => { fixedCount, skippedCount, items }>` —— key 对齐 `verifyArticleStructure` 返回的 `inValidInfo` key（当前 `pre`、`width`）
+- `fixers: Record<string, (root: Element, opts?) => { fixedCount, skippedCount, items }>` —— key 对齐 `verifyArticleStructure` 返回的 `inValidInfo` key（当前 `margin`、`pre`、`width`）
 - `FIXABLE_RULES: string[]` —— 当前有自动修复器的规则 key 列表
 - `isFixableRule(key: string): boolean` —— 某个违规 key 是否有自动修复器
 
@@ -271,7 +287,7 @@ pnpm fix ./article.html --out=./fixed.html
 | 修复成功（不区分是否有违规，总是输出修复结果） | 0 |
 | 执行异常（读取来源失败 / jsdom 解析失败等） | 2 |
 
-> 修复统计（`pre: N 处已修复，M 处保持原样` / `width: N 处已修复，M 处保持原样`）走 **stderr**，stdout 是纯 HTML。
+> 修复统计（`pre: N 处已修复，M 处保持原样` / `width: N 处已修复，M 处保持原样` / `margin: N 处已修复，M 处保持原样`）走 **stderr**，stdout 是纯 HTML。
 
 ## 探针（probe）
 
@@ -359,7 +375,7 @@ cli/
 ├── tests/
 │   ├── cli.test.ts           # check E2E 测试（5 个）
 │   ├── clean.test.ts         # dedupe E2E 测试（8 个）
-│   ├── fix.test.ts           # fix E2E + fixers/dryRun 测试（16 个）
+│   ├── fix.test.ts           # fix E2E + fixers/dryRun 测试（17 个）
 │   ├── behavior/regression.test.ts  # badcases/goodcases 行为回归
 │   └── fixtures/
 └── dist/                     # esbuild 产物（自建，不再读 ../dist）

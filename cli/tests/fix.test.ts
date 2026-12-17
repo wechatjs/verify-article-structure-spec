@@ -238,6 +238,46 @@ describe('fix CLI (E2E)', () => {
     expect(res.stdout).toContain('width: 200px');
     expect(res.stderr).toContain('width: 0 处已修复，1 处保持原样');
   });
+
+  // ===== margin（负外边距遮挡归零）=====
+
+  const marginBadcasePath = writeFixture(
+    'fix-margin-badcase.html',
+    [
+      '<section>',
+      '<p><span leaf="">上方文字</span></p>',
+      '<section style="margin: -46.67% 0 0;max-width: 100%;isolation: isolate;"><span leaf="">广告区块</span></section>',
+      '<section style="margin: 10px 0 -60px 0;"><span leaf="">保留上方间距</span></section>',
+      '<section style="margin-left: -60px; margin-right: auto;"><span leaf="">只改左侧</span></section>',
+      '<section style="margin-top: -8px;"><span leaf="">小幅微调</span></section>',
+      '<section style="margin-top: -49px;"><span leaf="">阈值内微调</span></section>',
+      '<section style="margin-top: -5%;"><span leaf="">安全百分比微调</span></section>',
+      '<section data-ignore-margin style="margin-top: -150px;"><span leaf="">豁免</span></section>',
+      '<p>文本<svg viewBox="0 0 100 100"><g style="margin-top: -100px;"><circle r="5"/></g></svg></p>',
+      '</section>',
+    ].join('\n'),
+  );
+
+  test('resets only the offending negative margin side to 0px', () => {
+    const res = runFix([marginBadcasePath]);
+    expect(res.code).toBe(0);
+    expect(res.stderr).toContain('margin: 3 处已修复，5 处保持原样');
+    // shorthand negative top -> 0px, other props preserved
+    expect(res.stdout).toContain('margin: 0px 0px 0px 0px');
+    expect(res.stdout).toContain('max-width: 100%');
+    expect(res.stdout).toContain('isolation: isolate');
+    // positive top spacing kept, only the negative bottom side zeroed
+    expect(res.stdout).toContain('margin: 10px 0px 0px 0px');
+    // longhand fixed, auto centering preserved
+    expect(res.stdout).toContain('margin-left: 0px');
+    expect(res.stdout).toContain('margin-right: auto');
+    // below-threshold / opted-out / svg inner margins untouched
+    expect(res.stdout).toContain('margin-top: -8px');
+    expect(res.stdout).toContain('margin-top: -49px');
+    expect(res.stdout).toContain('margin-top: -5%');
+    expect(res.stdout).toContain('margin-top: -150px');
+    expect(res.stdout).toContain('margin-top: -100px');
+  });
 });
 
 // ===== fixers registry + dryRun（弹窗“修复”按钮显隐判定）=====
@@ -247,6 +287,7 @@ import { fixers, FIXABLE_RULES, isFixableRule } from '../engine/fix/index.js';
 
 describe('fixer registry (programmatic)', () => {
   test('registry is keyed by inValidInfo violation keys', () => {
+    expect(isFixableRule('margin')).toBe(true);
     expect(isFixableRule('pre')).toBe(true);
     expect(isFixableRule('width')).toBe(true);
     // rules without an auto-fixer must answer false (popup hides the button)
@@ -256,9 +297,10 @@ describe('fixer registry (programmatic)', () => {
     // no prototype pollution
     expect(isFixableRule('constructor')).toBe(false);
     expect(isFixableRule('__proto__')).toBe(false);
+    expect(FIXABLE_RULES).toContain('margin');
     expect(FIXABLE_RULES).toContain('pre');
     expect(FIXABLE_RULES).toContain('width');
-    expect(FIXABLE_RULES).toHaveLength(2);
+    expect(FIXABLE_RULES).toHaveLength(3);
   });
 
   test('dryRun reports would-fix counts without mutating the DOM', () => {
@@ -268,6 +310,7 @@ describe('fixer registry (programmatic)', () => {
       '<pre style="overflow-x: auto;"><code>const x = 1;</code></pre>',
       '<img style="width: 644.922px;" />',
       '<img style="width: 24px;" />',
+      '<section style="margin-top: -120px;">遮挡区块</section>',
       '</section>',
     ].join('\n');
     const dom = new JSDOM(html);
@@ -281,6 +324,10 @@ describe('fixer registry (programmatic)', () => {
     const widthReport = fixers.width(body, { dryRun: true })!;
     expect(widthReport.fixedCount).toBe(1); // 644px img, 24px icon skipped
     expect(body.innerHTML).toBe(snapshot);
+
+    const marginReport = fixers.margin(body, { dryRun: true })!;
+    expect(marginReport.fixedCount).toBe(1);
+    expect(body.innerHTML).toBe(snapshot);
   });
 
   test('dryRun counts match a real run on the same input', () => {
@@ -290,17 +337,23 @@ describe('fixer registry (programmatic)', () => {
       '<th style="width: 200px;">列1</th>',
       '<th width="400">列2</th>',
       '</tr></thead></table>',
+      '<section style="margin-top: -120px;">遮挡区块</section>',
     ].join('\n');
 
     const dryDom = new JSDOM(html).window.document.body;
     const dry = fixers.width(dryDom, { dryRun: true })!;
     expect(dryDom.innerHTML).toContain('width: 644.922px');
+    const dryMargin = fixers.margin(dryDom, { dryRun: true })!;
+    expect(dryDom.innerHTML).toContain('margin-top: -120px');
 
     const realDom = new JSDOM(html).window.document.body;
     const real = fixers.width(realDom)!;
     expect(real.fixedCount).toBe(dry.fixedCount); // 1 img + 2 th
     expect(realDom.innerHTML).toContain('margin-left: auto');
     expect(realDom.innerHTML).toContain('width: 33.3333%');
+    const realMargin = fixers.margin(realDom)!;
+    expect(realMargin.fixedCount).toBe(dryMargin.fixedCount); // 1 margin element
+    expect(realDom.innerHTML).toContain('margin-top: 0px');
   });
 
   test('dryRun on an already-clean article reports zero fixed', () => {
@@ -308,6 +361,7 @@ describe('fixer registry (programmatic)', () => {
     const body = dom.window.document.body;
     expect(fixers.pre(body, { dryRun: true })!.fixedCount).toBe(0);
     expect(fixers.width(body, { dryRun: true })!.fixedCount).toBe(0);
+    expect(fixers.margin(body, { dryRun: true })!.fixedCount).toBe(0);
     expect(body.innerHTML).toBe('<p>普通正文</p><img style="width: 100%;">');
   });
 });

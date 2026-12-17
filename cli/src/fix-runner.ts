@@ -5,6 +5,7 @@
 // clean onto the AST.
 
 import { JSDOM } from 'jsdom';
+import { fixMarginViolations, type MarginFixReport } from '../engine/fix/margin.js';
 import { fixPreViolations, type PreFixReport } from '../engine/fix/pre.js';
 import { fixWidthViolations, type WidthFixReport } from '../engine/fix/width.js';
 
@@ -12,7 +13,7 @@ export interface FixRunResult {
   /** Fixed HTML (body content, no wrapping <body> — fragments round-trip as-is). */
   html: string;
   /** Per-rule reports, keyed by rule name. */
-  reports: { pre: PreFixReport; width: WidthFixReport };
+  reports: { margin: MarginFixReport; pre: PreFixReport; width: WidthFixReport };
 }
 
 /**
@@ -25,5 +26,6 @@ export function runFix(html: string): FixRunResult {
   const { body } = dom.window.document;
   const pre = fixPreViolations(body);
   const width = fixWidthViolations(body);
-  return { html: body.innerHTML, reports: { pre, width } };
+  const margin = fixMarginViolations(body);
+  return { html: body.innerHTML, reports: { pre, width, margin } };
 }
