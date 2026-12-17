@@ -484,10 +484,9 @@ caret-color: rgba(0, 0, 0, 0);
 
 **推荐做法：** 普通段落文本应使用 `<section>` 或 `<p>` 标签替代。
 
-
 ### 1.9 margin
 
-**错误场景：** 为元素设置较大数值的负外边距（`margin`）（任一方向 ≥ 50px），使元素脱离常规文档流位置，与上方或相邻内容发生重叠遮挡。典型形态是正文段落之后紧跟一个带大负 `margin-top` 的区块，该区块被拉起叠在前一段文字上方，把正文盖住。
+**错误场景：** 为元素设置较大数值的负外边距（`margin`）（任一方向 ≥ 50px），使元素脱离常规文档流位置，与上方或相邻内容发生重叠遮挡。
 
 **错误示例：**
 
@@ -499,35 +498,24 @@ caret-color: rgba(0, 0, 0, 0);
   </p>
 </section>
 <section style="margin-top: -150px;">
-  <section style="background-image: url('ad.png'); background-size: 100% 100%;">
+  <section style="background-image: url('https://res.wx.qq.com/op_res/s09Gfivoo_E4jSqKABoMOVb_DpNhQDo3P_UrTX5JgcZdBs-5HQrOdGiOZDQPEMtFUg5QE_HSVGAT5GWnxEcA7g'); background-size: 100% 100%;">
     <br>
   </section>
 </section>
 ```
 
-**影响说明：** 负 `margin-top` / `margin-bottom` 会让元素与上方或相邻内容垂直重叠，带背景图、背景色的区块会直接盖住正文文字，被遮挡部分读者完全无法阅读。百分比负 margin 以包含块宽度为基准换算，屏幕越宽、重叠越多（例如 `margin-top: -46.67%` 在 375px 屏约 -175px），编辑器里看似正常，问题往往只在移动端暴露。
+**影响说明：**
+
+负 `margin-top` / `margin-bottom` 会让元素与上方或相邻内容垂直重叠，带背景图、背景色的区块会直接盖住正文文字，被遮挡部分读者完全无法阅读。
 
 <table>
   <tr>
     <th width="50%" align="center">移动端，广告区块遮挡正文</th>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/margin-occlusion.png" width="300" style="object-fit: contain;" alt="负 margin 导致广告区块上移，覆盖正文段落" /></td>
+    <td align="center"><img src="https://res.wx.qq.com/op_res/s09Gfivoo_E4jSqKABoMOVb_DpNhQDo3P_UrTX5JgcZdBs-5HQrOdGiOZDQPEMtFUg5QE_HSVGAT5GWnxEcA7g" width="300" style="object-fit: contain;" alt="负 margin 导致广告区块上移，覆盖正文段落" /></td>
   </tr>
 </table>
-
-**允许场景：**
-
-- 幅度小于 50px 的负 margin：图标与文字对齐、消除行内元素间隙、图片无缝拼接等常见微调手法，不视为遮挡。
-- 正值 margin 仅用于拉开间距，不会造成内容遮挡。
-- `<svg>` 内部元素的 margin 不产生布局效果，不视为违规。
-
-```html
-<!-- 以下不会触发违规：小幅负 margin 微调 -->
-<section style="margin-top: -8px;">
-  <span leaf="">图标与文字对齐</span>
-</section>
-```
 
 ## 2、文章结构类
 为保证文章DOM树的清晰与编辑器的解析性能，文章结构需遵循以下基本规则。不符合规则的结构会被编辑器自动删除。
