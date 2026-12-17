@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>可修复项 Demo · 修复前 vs 修复后</title>
+<style>
+  :root { --bg:#f2f6fc; --line:#dbe4f0; --ink:#1e293b; --muted:#64748b; --blue:#1d4ed8; --red:#dc2626; --green:#16a34a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+  .hero { background: linear-gradient(135deg,#0f172a,#1e3a8a 60%,#2563eb); color:#fff; border-radius:16px; padding:26px 28px; margin-bottom:22px; }
+  .hero h1 { margin:0 0 8px; font-size:24px; letter-spacing:.2px; }
+  .hero p { margin:0; color:#c7d9f7; font-size:14px; line-height:1.75; }
+  .hero .chips { margin-top:14px; display:flex; gap:8px; flex-wrap:wrap; }
+  .hero .chip { background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.22); color:#e6f0ff; border-radius:999px; padding:3px 11px; font-size:12px; }
+  .toc { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 18px; }
+  .toc a { text-decoration:none; color:#1d4ed8; background:#fff; border:1px solid var(--line); border-radius:999px; padding:5px 12px; font-size:12.5px; }
+  .case { background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin-bottom:20px; box-shadow:0 6px 20px rgba(30,58,138,.05); }
+  .case-head { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+  .case h2 { margin:0 0 4px; font-size:18px; }
+  .rule { margin:0; color:var(--blue); font-size:12.5px; font-weight:600; }
+  .verdicts { display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
+  .verdict { font-size:12.5px; color:var(--muted); display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+  .badge { display:inline-block; border-radius:999px; padding:2px 9px; font-size:12px; font-weight:700; white-space:nowrap; }
+  .badge.bad { background:#fee2e2; color:#b91c1c; }
+  .badge.ok { background:#dcfce7; color:#15803d; }
+  .rules { color:#b91c1c; font-size:12px; }
+  .detail { color:#92400e; font-size:11.5px; }
+  .desc { margin:12px 0 4px; font-size:14px; color:#334155; line-height:1.75; }
+  .desc code { background:#f1f5f9; color:#1d4ed8; border-radius:4px; padding:1px 5px; font-size:12.5px; }
+  .hint { display:inline-block; margin-left:4px; background:#fff7ed; color:#c2410c; border:1px solid #fed7aa; border-radius:999px; padding:0 8px; font-size:12px; font-weight:600; }
+  .expect { margin:0; font-size:13px; color:#0f766e; background:#ecfdf5; border:1px solid #ccfbf1; border-radius:8px; padding:7px 10px; }
+  .codes { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  .code { border-radius:8px; padding:8px 10px; font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+  .code.before { background:#fff7f7; border:1px solid #fecaca; }
+  .code.after { background:#f4fbf6; border:1px solid #bbf7d0; }
+  .code-tag { display:block; font-weight:700; font-size:11px; letter-spacing:.3px; margin-bottom:2px; }
+  .code.before .code-tag { color:#b91c1c; }
+  .code.after .code-tag { color:#15803d; }
+  .code code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:#334155; white-space:pre-wrap; word-break:break-word; }
+  .stage { margin-top:14px; display:flex; flex-direction:column; gap:10px; }
+  .row { display:flex; gap:14px; align-items:flex-start; border-radius:12px; padding:12px; border:1px solid var(--line); }
+  .row.before { background:#fff7f7; border-color:#fecaca; }
+  .row.after { background:#f4fbf6; border-color:#bbf7d0; }
+  .row-label { flex:0 0 62px; padding-top:6px; font-weight:800; font-size:14px; display:flex; flex-direction:column; gap:2px; }
+  .row.before .row-label { color:#b91c1c; }
+  .row.after .row-label { color:#15803d; }
+  .row-label small { font-size:10px; letter-spacing:1px; color:#94a3b8; font-weight:700; }
+  .frames { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+  .phone { margin:0; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .frame-clip { width:calc(var(--w) * 0.56px); height:200px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; box-shadow:0 2px 6px rgba(15,23,42,.06); overflow:hidden; }
+  .phone .frame { width:calc(var(--w) * 1px); height:300px; border:0; display:block; transform:scale(0.56); transform-origin:top left; background:#fff; }
+  .phone figcaption { font-size:11px; color:#64748b; font-variant-numeric:tabular-nums; display:flex; flex-direction:column; align-items:center; gap:1px; }
+  .probe { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:10px; color:#1d4ed8; text-align:center; max-width:calc(var(--w) * 0.56px); line-height:1.35; }
+  .foot { color:#64748b; font-size:12px; text-align:center; margin-top:8px; }
+  @media (max-width: 900px) { .frames{ gap:10px; } .codes{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <h1>全部可修复项 Demo：修复前 → 修复后</h1>
+    <p>覆盖 verify-article-structure 0.2.40 的全部 6 个自动修复器：<code>width</code>（4 个案例）、<code>pre</code>、<code>caret-color</code>、<code>animate-begin</code>、<code>height</code>、<code>margin</code>。每个案例均由 <code>runFix</code> 生成修复后 HTML，并用真实 <code>runVerify</code> 在 375 / 585 / 677 三屏复核：修复前命中对应违规，修复后 0 违规。</p>
+    <div class="chips"><span class="chip">6 类修复器</span><span class="chip">9 个案例</span><span class="chip">检测屏幕：375 / 585 / 677</span><span class="chip">修复前命中 / 修复后清零</span></div>
+  </header>
+  <nav class="toc"><a href="#case-container">① 普通容器固定宽度</a><a href="#case-table">② 表格固定宽度 + 单元格固定 px 列宽</a><a href="#case-margin">③ 水平 margin 过大导致溢出</a><a href="#case-image">④ 图片超大 max-width 压过响应式</a><a href="#case-pre">⑤ 普通正文被包进 pre 不换行</a><a href="#case-caret-color">⑥ 透明 caret-color 导致编辑光标消失</a><a href="#case-animate-begin">⑦ SVG 动画只监听 touchstart，PC 点击无反应</a><a href="#case-height">⑧ 容器 height:0 包着文字，文字被隐藏/压到正文上</a><a href="#case-neg-margin">⑨ 大负 margin 把卡片拉起遮住上方正文</a></nav>
+  
+<article class="case" id="case-container" data-id="container">
+  <header class="case-head">
+    <div>
+      <h2>① 普通容器固定宽度</h2>
+      <p class="rule">规范 §1.4.1 / §1.4.3 · 居中布局不一致 / 宽度差异</p>
+    </div>
+    <div class="verdicts">
+      <div class="verdict">修复前 <span class="badge bad">检测器命中 · 1 项</span><span class="rules">居中布局不一致</span></div>
+      <div class="verdict">修复后 <span class="badge ok">检测器 0 违规</span></div>
+    </div>
+  </header>
+  <p class="desc">卡片容器写死 <code>width: 566px</code>：宽屏时居左留白，窄屏被 max-width 压满，居中状态不一致；顶部 253px 色条属于装饰宽度，应保留。</p>
+  <p class="expect">修复：容器 width: 566px → width: 100% + box-sizing: border-box；253px 装饰色条不动</p>
+  
+  <div class="codes">
+    <div class="code before"><span class="code-tag">修复前代码</span><code>&lt;span style=&quot;display: block; padding: 32px 20px 18px; border: 1px solid #da1d2b; width: 566px; ...&quot;&gt;</code></div>
+    <div class="code after"><span class="code-tag">修复后代码</span><code>&lt;span style=&quot;display: block; padding: 32px 20px 18px; border: 1px solid #da1d2b; width: 100%; ... box-sizing: border-box;&quot;&gt;</code></div>
+  </div>
+  <div class="stage">
+    
+    <section class="row before">
+      <div class="row-label">修复前<small>BEFORE</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="container" data-row="html" data-w="375" title="container 修复前 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="container" data-row="html" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="container" data-row="html" data-w="585" title="container 修复前 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="container" data-row="html" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="container" data-row="html" data-w="677" title="container 修复前 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="container" data-row="html" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="row after">
+      <div class="row-label">修复后<small>AFTER</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="container" data-row="afterHtml" data-w="375" title="container 修复后 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="container" data-row="afterHtml" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="container" data-row="afterHtml" data-w="585" title="container 修复后 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="container" data-row="afterHtml" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="container" data-row="afterHtml" data-w="677" title="container 修复后 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="container" data-row="afterHtml" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+  </div>
+</article>
+
+<article class="case" id="case-table" data-id="table">
+  <header class="case-head">
+    <div>
+      <h2>② 表格固定宽度 + 单元格固定 px 列宽</h2>
+      <p class="rule">规范 §1.4.2 · 存在溢出问题</p>
+    </div>
+    <div class="verdicts">
+      <div class="verdict">修复前 <span class="badge bad">检测器命中 · 2 项</span><span class="rules">存在溢出问题；存在溢出问题</span></div>
+      <div class="verdict">修复后 <span class="badge ok">检测器 0 违规</span></div>
+    </div>
+  </header>
+  <p class="desc">表格写死 <code>width: 577px</code>、<code>table-layout: fixed</code>，表头两列分别写死 200px / 400px：窄屏下总列宽超出容器，右侧列被裁切。</p>
+  <p class="expect">修复：表格 width: 577px → 100%；表头 200/400px → 33.3333% / 66.6667%（保持 1:2 比例）</p>
+  
+  <div class="codes">
+    <div class="code before"><span class="code-tag">修复前代码</span><code>&lt;table style=&quot;width: 577px; table-layout: fixed;&quot;&gt; … &lt;th width=&quot;200&quot; style=&quot;width: 200px;&quot;&gt; &lt;th width=&quot;400&quot; style=&quot;width: 400px;&quot;&gt;</code></div>
+    <div class="code after"><span class="code-tag">修复后代码</span><code>&lt;table style=&quot;width: 100%; table-layout: fixed; ... box-sizing: border-box;&quot;&gt; … &lt;th style=&quot;width: 33.3333%;&quot;&gt; &lt;th style=&quot;width: 66.6667%;&quot;&gt;</code></div>
+  </div>
+  <div class="stage">
+    
+    <section class="row before">
+      <div class="row-label">修复前<small>BEFORE</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="table" data-row="html" data-w="375" title="table 修复前 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="table" data-row="html" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="table" data-row="html" data-w="585" title="table 修复前 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="table" data-row="html" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="table" data-row="html" data-w="677" title="table 修复前 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="table" data-row="html" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="row after">
+      <div class="row-label">修复后<small>AFTER</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="table" data-row="afterHtml" data-w="375" title="table 修复后 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="table" data-row="afterHtml" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="table" data-row="afterHtml" data-w="585" title="table 修复后 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="table" data-row="afterHtml" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="table" data-row="afterHtml" data-w="677" title="table 修复后 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="table" data-row="afterHtml" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+  </div>
+</article>
+
+<article class="case" id="case-margin" data-id="margin">
+  <header class="case-head">
+    <div>
+      <h2>③ 水平 margin 过大导致溢出</h2>
+      <p class="rule">规范 §1.4.2 · 存在溢出问题（margin-left 偏移）</p>
+    </div>
+    <div class="verdicts">
+      <div class="verdict">修复前 <span class="badge bad">检测器命中 · 1 项</span><span class="rules">存在溢出问题</span></div>
+      <div class="verdict">修复后 <span class="badge ok">检测器 0 违规</span></div>
+    </div>
+  </header>
+  <p class="desc">落款段落写死 <code>margin-left: 294pt</code>（≈392px）：窄屏下整段被推到屏幕右侧之外，落款文字完全看不见。</p>
+  <p class="expect">修复：margin-left: 294pt → 0px；text-align: right 保留，落款仍靠右显示</p>
+  
+  <div class="codes">
+    <div class="code before"><span class="code-tag">修复前代码</span><code>&lt;p style=&quot;margin-left: 294pt; text-align: right; font-size: 16px;&quot;&gt;</code></div>
+    <div class="code after"><span class="code-tag">修复后代码</span><code>&lt;p style=&quot;margin-left: 0px; text-align: right; font-size: 16px;&quot;&gt;</code></div>
+  </div>
+  <div class="stage">
+    
+    <section class="row before">
+      <div class="row-label">修复前<small>BEFORE</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="margin" data-row="html" data-w="375" title="margin 修复前 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="margin" data-row="html" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="margin" data-row="html" data-w="585" title="margin 修复前 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="margin" data-row="html" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="margin" data-row="html" data-w="677" title="margin 修复前 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="margin" data-row="html" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="row after">
+      <div class="row-label">修复后<small>AFTER</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="margin" data-row="afterHtml" data-w="375" title="margin 修复后 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="margin" data-row="afterHtml" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="margin" data-row="afterHtml" data-w="585" title="margin 修复后 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="margin" data-row="afterHtml" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="margin" data-row="afterHtml" data-w="677" title="margin 修复后 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="margin" data-row="afterHtml" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+  </div>
+</article>
+
+<article class="case" id="case-image" data-id="image">
+  <header class="case-head">
+    <div>
+      <h2>④ 图片超大 max-width 压过响应式</h2>
+      <p class="rule">规范 §1.4.2 · 存在溢出问题（图片溢出）</p>
+    </div>
+    <div class="verdicts">
+      <div class="verdict">修复前 <span class="badge bad">检测器命中 · 1 项</span><span class="rules">居中布局不一致；存在溢出问题</span></div>
+      <div class="verdict">修复后 <span class="badge ok">检测器 0 违规</span></div>
+    </div>
+  </header>
+  <p class="desc">图片写死 <code>max-width: 858px !important</code> 且 <code>width: 624px</code>：内联 important 覆盖了响应式上限，375px 窄屏下图片溢出被裁切。</p>
+  <p class="expect">修复：max-width: 858px !important → 100% !important；补 display:block + 左右 auto 居中</p>
+  
+  <div class="codes">
+    <div class="code before"><span class="code-tag">修复前代码</span><code>&lt;img style=&quot;max-width: 858px !important; width: 624px; height: 385px;&quot;&gt;</code></div>
+    <div class="code after"><span class="code-tag">修复后代码</span><code>&lt;img style=&quot;max-width: 100% !important; width: 624px; height: 385px; display: block; margin-left: auto; margin-right: auto;&quot;&gt;</code></div>
+  </div>
+  <div class="stage">
+    
+    <section class="row before">
+      <div class="row-label">修复前<small>BEFORE</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="image" data-row="html" data-w="375" title="image 修复前 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="image" data-row="html" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="image" data-row="html" data-w="585" title="image 修复前 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="image" data-row="html" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="image" data-row="html" data-w="677" title="image 修复前 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="image" data-row="html" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="row after">
+      <div class="row-label">修复后<small>AFTER</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="image" data-row="afterHtml" data-w="375" title="image 修复后 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="image" data-row="afterHtml" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="image" data-row="afterHtml" data-w="585" title="image 修复后 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="image" data-row="afterHtml" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="image" data-row="afterHtml" data-w="677" title="image 修复后 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="image" data-row="afterHtml" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+  </div>
+</article>
+
+<article class="case" id="case-pre" data-id="pre">
+  <header class="case-head">
+    <div>
+      <h2>⑤ 普通正文被包进 pre 不换行</h2>
+      <p class="rule">规范 §1.8 · pre 文本溢出</p>
+    </div>
+    <div class="verdicts">
+      <div class="verdict">修复前 <span class="badge bad">检测器命中 · 1 项</span><span class="rules">pre 文本溢出 ×1</span></div>
+      <div class="verdict">修复后 <span class="badge ok">检测器 0 违规</span></div>
+    </div>
+  </header>
+  <p class="desc">编辑器把普通正文包进 <code>&lt;pre data-pm-slice="0 0 []"&gt;</code>：pre 默认 <code>white-space: pre</code>，长段落不换行，375px 窄屏下右侧文字被直接裁切。</p>
+  <p class="expect">修复：非代码用途的 pre → p，保留属性和子节点，剔除行内 white-space 声明</p>
+  
+  <div class="codes">
+    <div class="code before"><span class="code-tag">修复前代码</span><code>&lt;pre data-pm-slice=&quot;0 0 []&quot; style=&quot;margin: 0 8px&quot;&gt;普通正文…&lt;/pre&gt;</code></div>
+    <div class="code after"><span class="code-tag">修复后代码</span><code>&lt;p data-pm-slice=&quot;0 0 []&quot; style=&quot;margin: 0 8px;&quot;&gt;普通正文…&lt;/p&gt;</code></div>
+  </div>
+  <div class="stage">
+    
+    <section class="row before">
+      <div class="row-label">修复前<small>BEFORE</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="pre" data-row="html" data-w="375" title="pre 修复前 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="pre" data-row="html" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="pre" data-row="html" data-w="585" title="pre 修复前 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="pre" data-row="html" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="pre" data-row="html" data-w="677" title="pre 修复前 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="pre" data-row="html" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="row after">
+      <div class="row-label">修复后<small>AFTER</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="pre" data-row="afterHtml" data-w="375" title="pre 修复后 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="pre" data-row="afterHtml" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="pre" data-row="afterHtml" data-w="585" title="pre 修复后 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="pre" data-row="afterHtml" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="pre" data-row="afterHtml" data-w="677" title="pre 修复后 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="pre" data-row="afterHtml" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+  </div>
+</article>
+
+<article class="case" id="case-caret-color" data-id="caret-color">
+  <header class="case-head">
+    <div>
+      <h2>⑥ 透明 caret-color 导致编辑光标消失</h2>
+      <p class="rule">规范 §1.2 · caret-color 透明</p>
+    </div>
+    <div class="verdicts">
+      <div class="verdict">修复前 <span class="badge bad">检测器命中 · 1 项</span><span class="rules">caret-color 透明 ×1</span></div>
+      <div class="verdict">修复后 <span class="badge ok">检测器 0 违规</span></div>
+    </div>
+  </header>
+  <p class="desc">段落内联样式写了 <code>caret-color: rgba(0, 0, 0, 0)</code>：文字静态显示正常，但点击进入编辑状态时光标完全不可见。</p>
+  <p class="expect">修复：移除透明的 caret-color 声明，回退浏览器默认可见光标，其余内联样式保持不变</p>
+  
+  <div class="codes">
+    <div class="code before"><span class="code-tag">修复前代码</span><code>style=&quot;caret-color: rgba(0, 0, 0, 0); font-size: 17px; ...&quot;</code></div>
+    <div class="code after"><span class="code-tag">修复后代码</span><code>style=&quot;font-size: 17px; ...&quot;</code></div>
+  </div>
+  <div class="stage">
+    
+    <section class="row before">
+      <div class="row-label">修复前<small>BEFORE</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="caret-color" data-row="html" data-w="375" title="caret-color 修复前 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="caret-color" data-row="html" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="caret-color" data-row="html" data-w="585" title="caret-color 修复前 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="caret-color" data-row="html" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="caret-color" data-row="html" data-w="677" title="caret-color 修复前 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="caret-color" data-row="html" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="row after">
+      <div class="row-label">修复后<small>AFTER</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="caret-color" data-row="afterHtml" data-w="375" title="caret-color 修复后 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="caret-color" data-row="afterHtml" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="caret-color" data-row="afterHtml" data-w="585" title="caret-color 修复后 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="caret-color" data-row="afterHtml" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="caret-color" data-row="afterHtml" data-w="677" title="caret-color 修复后 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="caret-color" data-row="afterHtml" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+  </div>
+</article>
+
+<article class="case" id="case-animate-begin" data-id="animate-begin">
+  <header class="case-head">
+    <div>
+      <h2>⑦ SVG 动画只监听 touchstart，PC 点击无反应</h2>
+      <p class="rule">规范 §1.7 · animate begin 缺 click</p>
+    </div>
+    <div class="verdicts">
+      <div class="verdict">修复前 <span class="badge bad">检测器命中 · 1 项</span><span class="rules">animate begin 缺 click ×1</span></div>
+      <div class="verdict">修复后 <span class="badge ok">检测器 0 违规</span></div>
+    </div>
+  </header>
+  <p class="desc">SVG 的 <code>&lt;animate&gt;</code> 只写了 <code>begin="touchstart"</code>、没有 click：手机触摸可以触发，PC 端鼠标点击没有任何反应（可点击 iframe 里的红点验证）。 <span class="hint">可交互：直接点击 iframe 里的红点试试</span></p>
+  <p class="expect">修复：begin 末尾追加 ; click → begin=&quot;touchstart; click&quot;</p>
+  
+  <div class="codes">
+    <div class="code before"><span class="code-tag">修复前代码</span><code>&lt;animate attributeName=&quot;cx&quot; from=&quot;42&quot; to=&quot;318&quot; begin=&quot;touchstart&quot; ...&gt;</code></div>
+    <div class="code after"><span class="code-tag">修复后代码</span><code>&lt;animate attributeName=&quot;cx&quot; from=&quot;42&quot; to=&quot;318&quot; begin=&quot;touchstart; click&quot; ...&gt;</code></div>
+  </div>
+  <div class="stage">
+    
+    <section class="row before">
+      <div class="row-label">修复前<small>BEFORE</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="animate-begin" data-row="html" data-w="375" title="animate-begin 修复前 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="animate-begin" data-row="html" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="animate-begin" data-row="html" data-w="585" title="animate-begin 修复前 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="animate-begin" data-row="html" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="animate-begin" data-row="html" data-w="677" title="animate-begin 修复前 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="animate-begin" data-row="html" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="row after">
+      <div class="row-label">修复后<small>AFTER</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="animate-begin" data-row="afterHtml" data-w="375" title="animate-begin 修复后 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="animate-begin" data-row="afterHtml" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="animate-begin" data-row="afterHtml" data-w="585" title="animate-begin 修复后 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="animate-begin" data-row="afterHtml" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="animate-begin" data-row="afterHtml" data-w="677" title="animate-begin 修复后 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="animate-begin" data-row="afterHtml" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+  </div>
+</article>
+
+<article class="case" id="case-height" data-id="height">
+  <header class="case-head">
+    <div>
+      <h2>⑧ 容器 height:0 包着文字，文字被隐藏/压到正文上</h2>
+      <p class="rule">规范 §1.5.1 · height: 0 含文字</p>
+    </div>
+    <div class="verdicts">
+      <div class="verdict">修复前 <span class="badge bad">检测器命中 · 2 项</span><span class="rules">子内容高度溢出 ×1；height:0 含文字 ×1</span></div>
+      <div class="verdict">修复后 <span class="badge ok">检测器 0 违规</span></div>
+    </div>
+  </header>
+  <p class="desc">容器写了 <code>height: 0</code> 但内部有文字：容器高度为 0，文字脱离正常占位，与下方正文重叠或被移动端隐藏。</p>
+  <p class="expect">修复：height: 0 → height: auto，保留其他内联样式</p>
+  
+  <div class="codes">
+    <div class="code before"><span class="code-tag">修复前代码</span><code>&lt;section style=&quot;height: 0; color: ...&quot;&gt;这段文字…&lt;/section&gt;</code></div>
+    <div class="code after"><span class="code-tag">修复后代码</span><code>&lt;section style=&quot;height: auto; color: ...&quot;&gt;这段文字…&lt;/section&gt;</code></div>
+  </div>
+  <div class="stage">
+    
+    <section class="row before">
+      <div class="row-label">修复前<small>BEFORE</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="height" data-row="html" data-w="375" title="height 修复前 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="height" data-row="html" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="height" data-row="html" data-w="585" title="height 修复前 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="height" data-row="html" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="height" data-row="html" data-w="677" title="height 修复前 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="height" data-row="html" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="row after">
+      <div class="row-label">修复后<small>AFTER</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="height" data-row="afterHtml" data-w="375" title="height 修复后 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="height" data-row="afterHtml" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="height" data-row="afterHtml" data-w="585" title="height 修复后 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="height" data-row="afterHtml" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="height" data-row="afterHtml" data-w="677" title="height 修复后 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="height" data-row="afterHtml" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+  </div>
+</article>
+
+<article class="case" id="case-neg-margin" data-id="neg-margin">
+  <header class="case-head">
+    <div>
+      <h2>⑨ 大负 margin 把卡片拉起遮住上方正文</h2>
+      <p class="rule">规范 §1.9 · 负 margin 遮挡（≥ 50px）</p>
+    </div>
+    <div class="verdicts">
+      <div class="verdict">修复前 <span class="badge bad">检测器命中 · 1 项</span><span class="rules">margin 负值遮挡 ×1</span><span class="detail">实测 top 方向 margin ≈ -60px（超过 -50px 遮挡阈值），元素与相邻内容重叠</span></div>
+      <div class="verdict">修复后 <span class="badge ok">检测器 0 违规</span></div>
+    </div>
+  </header>
+  <p class="desc">卡片写了 <code>margin: -60px 0 0</code>：计算后的 margin-top 为 -60px，超过 50px 遮挡阈值，卡片向上拉起盖住前面的正文。</p>
+  <p class="expect">修复：只把负侧 margin-top 归零为 0px，其余方向的 margin 保持不变</p>
+  
+  <div class="codes">
+    <div class="code before"><span class="code-tag">修复前代码</span><code>&lt;section style=&quot;margin: -60px 0 0; ...&quot;&gt;这块卡片…&lt;/section&gt;</code></div>
+    <div class="code after"><span class="code-tag">修复后代码</span><code>&lt;section style=&quot;margin: 0px 0px 0px 0px; ...&quot;&gt;</code></div>
+  </div>
+  <div class="stage">
+    
+    <section class="row before">
+      <div class="row-label">修复前<small>BEFORE</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="neg-margin" data-row="html" data-w="375" title="neg-margin 修复前 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="neg-margin" data-row="html" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="neg-margin" data-row="html" data-w="585" title="neg-margin 修复前 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="neg-margin" data-row="html" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="neg-margin" data-row="html" data-w="677" title="neg-margin 修复前 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="neg-margin" data-row="html" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="row after">
+      <div class="row-label">修复后<small>AFTER</small></div>
+      <div class="frames">
+        
+        <figure class="phone" style="--w:375">
+          <div class="frame-clip"><iframe class="frame" data-case="neg-margin" data-row="afterHtml" data-w="375" title="neg-margin 修复后 375px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>375px</span><span class="probe" data-case="neg-margin" data-row="afterHtml" data-w="375"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:585">
+          <div class="frame-clip"><iframe class="frame" data-case="neg-margin" data-row="afterHtml" data-w="585" title="neg-margin 修复后 585px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>585px</span><span class="probe" data-case="neg-margin" data-row="afterHtml" data-w="585"></span></figcaption>
+        </figure>
+        <figure class="phone" style="--w:677">
+          <div class="frame-clip"><iframe class="frame" data-case="neg-margin" data-row="afterHtml" data-w="677" title="neg-margin 修复后 677px" sandbox="allow-same-origin"></iframe></div>
+          <figcaption><span>677px</span><span class="probe" data-case="neg-margin" data-row="afterHtml" data-w="677"></span></figcaption>
+        </figure>
+      </div>
+    </section>
+  </div>
+</article>
+  <p class="foot">自包含演示页 · iframe 按真实 375 / 585 / 677 视口渲染后缩放展示 · 修复前/修复后 HTML 均由 0.2.40 实际产物生成</p>
+</div>
+<script>
+const CASES = [{"id":"container","title":"① 普通容器固定宽度","rule":"规范 §1.4.1 / §1.4.3 · 居中布局不一致 / 宽度差异","desc":"卡片容器写死 <code>width: 566px<\/code>：宽屏时居左留白，窄屏被 max-width 压满，居中状态不一致；顶部 253px 色条属于装饰宽度，应保留。","expect":"修复：容器 width: 566px → width: 100% + box-sizing: border-box；253px 装饰色条不动","html":"<p style=\"margin: 0; text-align: left;\">\n  <span style=\"display: block; padding: 32px 20px 18px; border: 1px solid rgb(218, 29, 43); border-radius: 6px; width: 566px; background-color: rgb(255, 248, 246); background-image: linear-gradient(rgb(218, 29, 43), rgb(218, 29, 43)); background-size: 253px 5px; background-repeat: no-repeat; background-position: 20px 18px; box-sizing: border-box;\">\n    <span style=\"display: block; margin: 0 0 12px; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34);\">这是一个写死 <strong>width: 566px<\/strong> 的卡片容器。宽屏下它靠左留白，窄屏下被 max-width 压成整行，居中状态不一致。<\/span>\n    <span style=\"display: block; margin-top: 12px; font-size: 14px; line-height: 1.7; color: rgb(102, 102, 102);\">顶部的 253px 红色色条是装饰宽度（background-size: 253px 5px），保持原样。<\/span>\n  <\/span>\n<\/p>","afterHtml":"<p style=\"margin: 0; text-align: left;\">\n  <span style=\"display: block; padding: 32px 20px 18px; border: 1px solid rgb(218, 29, 43); border-radius: 6px; width: 100%; background-color: rgb(255, 248, 246); background-image: linear-gradient(rgb(218, 29, 43), rgb(218, 29, 43)); background-size: 253px 5px; background-repeat: no-repeat; background-position: 20px 18px; box-sizing: border-box;\">\n    <span style=\"display: block; margin: 0 0 12px; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34);\">这是一个写死 <strong>width: 566px<\/strong> 的卡片容器。宽屏下它靠左留白，窄屏下被 max-width 压成整行，居中状态不一致。<\/span>\n    <span style=\"display: block; margin-top: 12px; font-size: 14px; line-height: 1.7; color: rgb(102, 102, 102);\">顶部的 253px 红色色条是装饰宽度（background-size: 253px 5px），保持原样。<\/span>\n  <\/span>\n<\/p>","reports":{"widthFixed":1,"widthSkipped":0,"widthItems":[{"kind":"container","width":566}]},"detect":{"before":{"rules":["居中布局不一致"],"count":1},"after":null},"codeBefore":"<span style=\"display: block; padding: 32px 20px 18px; border: 1px solid #da1d2b; width: 566px; ...\">","codeAfter":"<span style=\"display: block; padding: 32px 20px 18px; border: 1px solid #da1d2b; width: 100%; ... box-sizing: border-box;\">"},{"id":"table","title":"② 表格固定宽度 + 单元格固定 px 列宽","rule":"规范 §1.4.2 · 存在溢出问题","desc":"表格写死 <code>width: 577px<\/code>、<code>table-layout: fixed<\/code>，表头两列分别写死 200px / 400px：窄屏下总列宽超出容器，右侧列被裁切。","expect":"修复：表格 width: 577px → 100%；表头 200/400px → 33.3333% / 66.6667%（保持 1:2 比例）","html":"<table style=\"width: 577px; table-layout: fixed; border-collapse: collapse; font-size: 14px; color: rgb(34, 34, 34);\">\n  <thead>\n    <tr>\n      <th width=\"200\" style=\"width: 200px; padding: 8px 10px; border: 1px solid rgb(221, 221, 221); background-color: rgb(243, 244, 246); text-align: left;\">项目<\/th>\n      <th width=\"400\" style=\"width: 400px; padding: 8px 10px; border: 1px solid rgb(221, 221, 221); background-color: rgb(243, 244, 246); text-align: left;\">说明<\/th>\n    <\/tr>\n  <\/thead>\n  <tbody>\n    <tr>\n      <td style=\"padding: 8px 10px; border: 1px solid rgb(221, 221, 221); text-align: left;\">宽度规则<\/td>\n      <td style=\"padding: 8px 10px; border: 1px solid rgb(221, 221, 221); text-align: left;\">表格整体写死 577px，两列表头写死 200px / 400px<\/td>\n    <\/tr>\n    <tr>\n      <td style=\"padding: 8px 10px; border: 1px solid rgb(221, 221, 221); text-align: left;\">窄屏表现<\/td>\n      <td style=\"padding: 8px 10px; border: 1px solid rgb(221, 221, 221); text-align: left;\">375px 屏幕上列宽合计 600px，右侧内容溢出被裁切<\/td>\n    <\/tr>\n  <\/tbody>\n<\/table>","afterHtml":"<table style=\"width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; color: rgb(34, 34, 34); box-sizing: border-box;\">\n  <thead>\n    <tr>\n      <th width=\"200\" style=\"width: 33.3333%; padding: 8px 10px; border: 1px solid rgb(221, 221, 221); background-color: rgb(243, 244, 246); text-align: left;\">项目<\/th>\n      <th width=\"400\" style=\"width: 66.6667%; padding: 8px 10px; border: 1px solid rgb(221, 221, 221); background-color: rgb(243, 244, 246); text-align: left;\">说明<\/th>\n    <\/tr>\n  <\/thead>\n  <tbody>\n    <tr>\n      <td style=\"padding: 8px 10px; border: 1px solid rgb(221, 221, 221); text-align: left;\">宽度规则<\/td>\n      <td style=\"padding: 8px 10px; border: 1px solid rgb(221, 221, 221); text-align: left;\">表格整体写死 577px，两列表头写死 200px / 400px<\/td>\n    <\/tr>\n    <tr>\n      <td style=\"padding: 8px 10px; border: 1px solid rgb(221, 221, 221); text-align: left;\">窄屏表现<\/td>\n      <td style=\"padding: 8px 10px; border: 1px solid rgb(221, 221, 221); text-align: left;\">375px 屏幕上列宽合计 600px，右侧内容溢出被裁切<\/td>\n    <\/tr>\n  <\/tbody>\n<\/table>","reports":{"widthFixed":3,"widthSkipped":0,"widthItems":[{"kind":"table","width":577},{"kind":"th","percent":33.3333},{"kind":"th","percent":66.6667}]},"detect":{"before":{"rules":["存在溢出问题","存在溢出问题"],"count":2},"after":null},"codeBefore":"<table style=\"width: 577px; table-layout: fixed;\"> … <th width=\"200\" style=\"width: 200px;\"> <th width=\"400\" style=\"width: 400px;\">","codeAfter":"<table style=\"width: 100%; table-layout: fixed; ... box-sizing: border-box;\"> … <th style=\"width: 33.3333%;\"> <th style=\"width: 66.6667%;\">"},{"id":"margin","title":"③ 水平 margin 过大导致溢出","rule":"规范 §1.4.2 · 存在溢出问题（margin-left 偏移）","desc":"落款段落写死 <code>margin-left: 294pt<\/code>（≈392px）：窄屏下整段被推到屏幕右侧之外，落款文字完全看不见。","expect":"修复：margin-left: 294pt → 0px；text-align: right 保留，落款仍靠右显示","html":"<section style=\"padding: 16px; border: 1px solid rgb(221, 221, 221); border-radius: 6px; background-color: rgb(255, 255, 255);\">\n  <p style=\"margin: 0 0 10px; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34); text-align: left;\">正文段落保持正常排版，下面是右对齐落款：<\/p>\n  <p style=\"margin-left: 294pt; text-align: right; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34);\">—— 某某单位 2026年12月17日<\/p>\n<\/section>","afterHtml":"<section style=\"padding: 16px; border: 1px solid rgb(221, 221, 221); border-radius: 6px; background-color: rgb(255, 255, 255);\">\n  <p style=\"margin: 0 0 10px; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34); text-align: left;\">正文段落保持正常排版，下面是右对齐落款：<\/p>\n  <p style=\"margin-left: 0px; text-align: right; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34);\">—— 某某单位 2026年12月17日<\/p>\n<\/section>","reports":{"widthFixed":1,"widthSkipped":0,"widthItems":[{"kind":"margin"}]},"detect":{"before":{"rules":["存在溢出问题"],"count":1},"after":null},"codeBefore":"<p style=\"margin-left: 294pt; text-align: right; font-size: 16px;\">","codeAfter":"<p style=\"margin-left: 0px; text-align: right; font-size: 16px;\">"},{"id":"image","title":"④ 图片超大 max-width 压过响应式","rule":"规范 §1.4.2 · 存在溢出问题（图片溢出）","desc":"图片写死 <code>max-width: 858px !important<\/code> 且 <code>width: 624px<\/code>：内联 important 覆盖了响应式上限，375px 窄屏下图片溢出被裁切。","expect":"修复：max-width: 858px !important → 100% !important；补 display:block + 左右 auto 居中","html":"<section style=\"text-align: center;\">\n  <img alt=\"示例图片\" data-w=\"1280\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221280%22%20height%3D%22769%22%20viewBox%3D%220%200%201280%20769%22%3E%0A%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%231E3A8A%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233B82F6%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%0A%3Crect%20width%3D%221280%22%20height%3D%22769%22%20fill%3D%22url(%23g)%22%2F%3E%0A%3Ccircle%20cx%3D%221050%22%20cy%3D%22180%22%20r%3D%2290%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%3Cpath%20d%3D%22M0%20620%20L280%20430%20L470%20560%20L760%20340%20L1010%20520%20L1280%20380%20L1280%20769%20L0%20769%20Z%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.16%22%2F%3E%0A%3Crect%20x%3D%2296%22%20y%3D%22300%22%20width%3D%22500%22%20height%3D%22110%22%20rx%3D%2216%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.92%22%2F%3E%0A%3Ctext%20x%3D%22128%22%20y%3D%22370%22%20font-family%3D%22Arial%2C%20PingFang%20SC%2C%20sans-serif%22%20font-size%3D%2244%22%20font-weight%3D%22700%22%20fill%3D%22%231E3A8A%22%3E%E7%A4%BA%E4%BE%8B%E5%9B%BE%E7%89%87%201280%20%C3%97%20769%3C%2Ftext%3E%0A%3C%2Fsvg%3E\" style=\"vertical-align: bottom; border-radius: 8px; max-width: 858px !important; width: 624px; height: 385px;\" />\n<\/section>","afterHtml":"<section style=\"text-align: center;\">\n  <img alt=\"示例图片\" data-w=\"1280\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221280%22%20height%3D%22769%22%20viewBox%3D%220%200%201280%20769%22%3E%0A%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%231E3A8A%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233B82F6%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%0A%3Crect%20width%3D%221280%22%20height%3D%22769%22%20fill%3D%22url(%23g)%22%2F%3E%0A%3Ccircle%20cx%3D%221050%22%20cy%3D%22180%22%20r%3D%2290%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.18%22%2F%3E%0A%3Cpath%20d%3D%22M0%20620%20L280%20430%20L470%20560%20L760%20340%20L1010%20520%20L1280%20380%20L1280%20769%20L0%20769%20Z%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.16%22%2F%3E%0A%3Crect%20x%3D%2296%22%20y%3D%22300%22%20width%3D%22500%22%20height%3D%22110%22%20rx%3D%2216%22%20fill%3D%22%23ffffff%22%20opacity%3D%220.92%22%2F%3E%0A%3Ctext%20x%3D%22128%22%20y%3D%22370%22%20font-family%3D%22Arial%2C%20PingFang%20SC%2C%20sans-serif%22%20font-size%3D%2244%22%20font-weight%3D%22700%22%20fill%3D%22%231E3A8A%22%3E%E7%A4%BA%E4%BE%8B%E5%9B%BE%E7%89%87%201280%20%C3%97%20769%3C%2Ftext%3E%0A%3C%2Fsvg%3E\" style=\"vertical-align: bottom; border-radius: 8px; max-width: 100% !important; width: 624px; height: 385px; display: block; margin-left: auto; margin-right: auto;\">\n<\/section>","reports":{"widthFixed":1,"widthSkipped":0,"widthItems":[{"kind":"img","width":624}]},"detect":{"before":{"rules":["居中布局不一致；存在溢出问题"],"count":1},"after":null},"codeBefore":"<img style=\"max-width: 858px !important; width: 624px; height: 385px;\">","codeAfter":"<img style=\"max-width: 100% !important; width: 624px; height: 385px; display: block; margin-left: auto; margin-right: auto;\">"},{"id":"pre","title":"⑤ 普通正文被包进 pre 不换行","rule":"规范 §1.8 · pre 文本溢出","desc":"编辑器把普通正文包进 <code>&lt;pre data-pm-slice=\"0 0 []\"&gt;<\/code>：pre 默认 <code>white-space: pre<\/code>，长段落不换行，375px 窄屏下右侧文字被直接裁切。","expect":"修复：非代码用途的 pre → p，保留属性和子节点，剔除行内 white-space 声明","codeBefore":"<pre data-pm-slice=\"0 0 []\" style=\"margin: 0 8px\">普通正文…<\/pre>","codeAfter":"<p data-pm-slice=\"0 0 []\" style=\"margin: 0 8px;\">普通正文…<\/p>","html":"<pre style=\"margin: 0 8px; color: rgb(34, 34, 34); font-size: 16px; line-height: 1.8; font-family: inherit; white-space: pre;\" data-pm-slice=\"0 0 []\"><span leaf=\"\" style=\"font-size: 16px;\">普通正文被编辑器包进了 pre 标签，pre 默认 white-space: pre 不换行，所以在 375px 窄屏上这整段文字会一直向右延伸并被裁切，手机读者看不到后半句。<\/span><\/pre>","afterHtml":"<p data-pm-slice=\"0 0 []\" style=\"margin: 0 8px; color: rgb(34, 34, 34); font-size: 16px; line-height: 1.8; font-family: inherit;\"><span leaf=\"\" style=\"font-size: 16px;\">普通正文被编辑器包进了 pre 标签，pre 默认 white-space: pre 不换行，所以在 375px 窄屏上这整段文字会一直向右延伸并被裁切，手机读者看不到后半句。<\/span><\/p>","reports":{"preFixed":1,"preSkipped":0,"caretFixed":0,"caretSkipped":0,"animateFixed":0,"animateSkipped":0,"animateItems":[],"heightFixed":0,"heightSkipped":0,"marginFixed":0,"marginSkipped":0,"marginItems":[],"widthFixed":0},"detect":{"before":{"count":1,"rules":["pre 文本溢出 ×1"],"detail":[]},"after":null}},{"id":"caret-color","title":"⑥ 透明 caret-color 导致编辑光标消失","rule":"规范 §1.2 · caret-color 透明","desc":"段落内联样式写了 <code>caret-color: rgba(0, 0, 0, 0)<\/code>：文字静态显示正常，但点击进入编辑状态时光标完全不可见。","expect":"修复：移除透明的 caret-color 声明，回退浏览器默认可见光标，其余内联样式保持不变","codeBefore":"style=\"caret-color: rgba(0, 0, 0, 0); font-size: 17px; ...\"","codeAfter":"style=\"font-size: 17px; ...\"","html":"<p style=\"caret-color: rgba(0, 0, 0, 0); font-size: 17px; line-height: 1.8; color: rgb(34, 34, 34);\">这是一段可编辑正文，内联样式把光标设成了透明（caret-color: rgba(0, 0, 0, 0)）。点击这段文字进入编辑状态时，光标位置无法看见，输入容易迷失。<\/p>","afterHtml":"<p style=\"font-size: 17px; line-height: 1.8; color: rgb(34, 34, 34);\">这是一段可编辑正文，内联样式把光标设成了透明（caret-color: rgba(0, 0, 0, 0)）。点击这段文字进入编辑状态时，光标位置无法看见，输入容易迷失。<\/p>","reports":{"preFixed":0,"preSkipped":0,"caretFixed":1,"caretSkipped":0,"animateFixed":0,"animateSkipped":0,"animateItems":[],"heightFixed":0,"heightSkipped":0,"marginFixed":0,"marginSkipped":0,"marginItems":[],"widthFixed":0},"detect":{"before":{"count":1,"rules":["caret-color 透明 ×1"],"detail":[]},"after":null}},{"id":"animate-begin","title":"⑦ SVG 动画只监听 touchstart，PC 点击无反应","rule":"规范 §1.7 · animate begin 缺 click","desc":"SVG 的 <code>&lt;animate&gt;<\/code> 只写了 <code>begin=\"touchstart\"<\/code>、没有 click：手机触摸可以触发，PC 端鼠标点击没有任何反应（可点击 iframe 里的红点验证）。","expect":"修复：begin 末尾追加 ; click → begin=\"touchstart; click\"","codeBefore":"<animate attributeName=\"cx\" from=\"42\" to=\"318\" begin=\"touchstart\" ...>","codeAfter":"<animate attributeName=\"cx\" from=\"42\" to=\"318\" begin=\"touchstart; click\" ...>","interactive":true,"html":"<section style=\"text-align: center;\">\n  <svg viewBox=\"0 0 360 120\" width=\"100%\" style=\"max-width: 340px; display: block; margin: 0 auto; cursor: pointer;\" xmlns=\"http://www.w3.org/2000/svg\">\n    <rect x=\"0\" y=\"0\" width=\"360\" height=\"120\" rx=\"12\" fill=\"rgb(255, 247, 237)\" stroke=\"rgb(253, 186, 116)\" stroke-width=\"1.5\"><\/rect>\n    <line x1=\"42\" y1=\"52\" x2=\"318\" y2=\"52\" stroke=\"rgb(253, 186, 116)\" stroke-width=\"2\" stroke-dasharray=\"5 5\"><\/line>\n    <circle cx=\"42\" cy=\"52\" r=\"16\" fill=\"rgb(220, 38, 38)\">\n      <animate attributeName=\"cx\" from=\"42\" to=\"318\" begin=\"touchstart\" dur=\"1.2s\" fill=\"freeze\"><\/animate>\n    <\/circle>\n    <text x=\"180\" y=\"98\" text-anchor=\"middle\" font-family=\"Arial, PingFang SC, sans-serif\" font-size=\"13\" fill=\"rgb(154, 52, 18)\">点击红点试试：PC 端 click 是否能触发动画<\/text>\n  <\/svg>\n<\/section>","afterHtml":"<section style=\"text-align: center;\">\n  <svg viewBox=\"0 0 360 120\" width=\"100%\" style=\"max-width: 340px; display: block; margin: 0 auto; cursor: pointer;\" xmlns=\"http://www.w3.org/2000/svg\">\n    <rect x=\"0\" y=\"0\" width=\"360\" height=\"120\" rx=\"12\" fill=\"rgb(255, 247, 237)\" stroke=\"rgb(253, 186, 116)\" stroke-width=\"1.5\"><\/rect>\n    <line x1=\"42\" y1=\"52\" x2=\"318\" y2=\"52\" stroke=\"rgb(253, 186, 116)\" stroke-width=\"2\" stroke-dasharray=\"5 5\"><\/line>\n    <circle cx=\"42\" cy=\"52\" r=\"16\" fill=\"rgb(220, 38, 38)\">\n      <animate attributeName=\"cx\" from=\"42\" to=\"318\" begin=\"touchstart; click\" dur=\"1.2s\" fill=\"freeze\"><\/animate>\n    <\/circle>\n    <text x=\"180\" y=\"98\" text-anchor=\"middle\" font-family=\"Arial, PingFang SC, sans-serif\" font-size=\"13\" fill=\"rgb(154, 52, 18)\">点击红点试试：PC 端 click 是否能触发动画<\/text>\n  <\/svg>\n<\/section>","reports":{"preFixed":0,"preSkipped":0,"caretFixed":0,"caretSkipped":0,"animateFixed":1,"animateSkipped":0,"animateItems":[{"before":"<animate attributeName=\"cx\" from=\"42\" to=\"318\" begin=\"touchstart\" dur=\"1.2s\" fill=\"freeze\"><\/animate>","after":"<animate attributeName=\"cx\" from=\"42\" to=\"318\" begin=\"touchstart; click\" dur=\"1.2s\" fill=\"freeze\"><\/animate>","previous":"touchstart","value":"touchstart; click"}],"heightFixed":0,"heightSkipped":0,"marginFixed":0,"marginSkipped":0,"marginItems":[],"widthFixed":0},"detect":{"before":{"count":1,"rules":["animate begin 缺 click ×1"],"detail":[]},"after":null}},{"id":"height","title":"⑧ 容器 height:0 包着文字，文字被隐藏/压到正文上","rule":"规范 §1.5.1 · height: 0 含文字","desc":"容器写了 <code>height: 0<\/code> 但内部有文字：容器高度为 0，文字脱离正常占位，与下方正文重叠或被移动端隐藏。","expect":"修复：height: 0 → height: auto，保留其他内联样式","codeBefore":"<section style=\"height: 0; color: ...\">这段文字…<\/section>","codeAfter":"<section style=\"height: auto; color: ...\">这段文字…<\/section>","html":"<section style=\"height: 0; color: rgb(185, 28, 28); font-size: 16px; line-height: 1.8; background-color: rgb(254, 242, 242); border-radius: 6px;\">\n  <span leaf=\"\">这段文字装在 height: 0 的容器里，容器无法撑开自己的高度，文字会脱离文档流压到下方正文上。<\/span>\n<\/section>\n<p style=\"margin: 12px 0 0; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34);\">下方正文：正常情况下应该排在提示文字下面，不会被上面的文字重叠覆盖。<\/p>","afterHtml":"<section style=\"height: auto; color: rgb(185, 28, 28); font-size: 16px; line-height: 1.8; background-color: rgb(254, 242, 242); border-radius: 6px;\">\n  <span leaf=\"\">这段文字装在 height: 0 的容器里，容器无法撑开自己的高度，文字会脱离文档流压到下方正文上。<\/span>\n<\/section>\n<p style=\"margin: 12px 0 0; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34);\">下方正文：正常情况下应该排在提示文字下面，不会被上面的文字重叠覆盖。<\/p>","reports":{"preFixed":0,"preSkipped":0,"caretFixed":0,"caretSkipped":0,"animateFixed":0,"animateSkipped":0,"animateItems":[],"heightFixed":1,"heightSkipped":0,"marginFixed":0,"marginSkipped":0,"marginItems":[],"widthFixed":0},"detect":{"before":{"count":2,"rules":["子内容高度溢出 ×1","height:0 含文字 ×1"],"detail":[]},"after":null}},{"id":"neg-margin","title":"⑨ 大负 margin 把卡片拉起遮住上方正文","rule":"规范 §1.9 · 负 margin 遮挡（≥ 50px）","desc":"卡片写了 <code>margin: -60px 0 0<\/code>：计算后的 margin-top 为 -60px，超过 50px 遮挡阈值，卡片向上拉起盖住前面的正文。","expect":"修复：只把负侧 margin-top 归零为 0px，其余方向的 margin 保持不变","codeBefore":"<section style=\"margin: -60px 0 0; ...\">这块卡片…<\/section>","codeAfter":"<section style=\"margin: 0px 0px 0px 0px; ...\">","html":"<section style=\"padding: 14px; border: 1px solid rgb(221, 221, 221); border-radius: 6px; background-color: rgb(255, 255, 255);\">\n  <p style=\"margin: 0 0 12px; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34);\">第一段正文：上面是正常的内容区块，保持清晰的行间距。<\/p>\n  <p style=\"margin: 0 0 16px; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34);\">第二段正文：紧接着的段落，会被下方负 margin 元素向上遮挡。<\/p>\n  <section style=\"margin: -60px 0 0; padding: 10px 14px; border: 1px solid rgb(217, 119, 6); border-radius: 6px; background-color: rgb(255, 251, 235); color: rgb(146, 64, 14); font-size: 15px; line-height: 1.7;\">\n    <span>这块卡片写了 margin: -60px 0 0，向上拉起 60px 盖住了上面的正文。<\/span>\n  <\/section>\n  <p style=\"margin: 14px 0 0; font-size: 14px; line-height: 1.7; color: rgb(102, 102, 102);\">文末说明：修复只把负的 top 归零，其他方向间距保留。<\/p>\n<\/section>","afterHtml":"<section style=\"padding: 14px; border: 1px solid rgb(221, 221, 221); border-radius: 6px; background-color: rgb(255, 255, 255);\">\n  <p style=\"margin: 0 0 12px; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34);\">第一段正文：上面是正常的内容区块，保持清晰的行间距。<\/p>\n  <p style=\"margin: 0 0 16px; font-size: 16px; line-height: 1.8; color: rgb(34, 34, 34);\">第二段正文：紧接着的段落，会被下方负 margin 元素向上遮挡。<\/p>\n  <section style=\"margin: 0px 0px 0px 0px; padding: 10px 14px; border: 1px solid rgb(217, 119, 6); border-radius: 6px; background-color: rgb(255, 251, 235); color: rgb(146, 64, 14); font-size: 15px; line-height: 1.7;\">\n    <span>这块卡片写了 margin: -60px 0 0，向上拉起 60px 盖住了上面的正文。<\/span>\n  <\/section>\n  <p style=\"margin: 14px 0 0; font-size: 14px; line-height: 1.7; color: rgb(102, 102, 102);\">文末说明：修复只把负的 top 归零，其他方向间距保留。<\/p>\n<\/section>","reports":{"preFixed":0,"preSkipped":0,"caretFixed":0,"caretSkipped":0,"animateFixed":0,"animateSkipped":0,"animateItems":[],"heightFixed":0,"heightSkipped":0,"marginFixed":1,"marginSkipped":0,"marginItems":[{"before":"<section style=\"margin: -60px 0 0; padding: 10px 14px; border: 1px solid rgb(217, 119, 6); border-radius: 6px; background-color: rgb(255, 251, 235); color: rgb(146, 64, 14); font-size: 15px; line-height: 1.7;\">\n    <span>这块卡片写了 margin: -60px 0 0，向上拉起 60px 盖住了上面的正文。<\/span>\n  <\/section>","after":"<section style=\"margin: 0px 0px 0px 0px; padding: 10px 14px; border: 1px solid rgb(217, 119, 6); border-radius: 6px; background-color: rgb(255, 251, 235); color: rgb(146, 64, 14); font-size: 15px; line-height: 1.7;\">\n    <span>这块卡片写了 margin: -60px 0 0，向上拉起 60px 盖住了上面的正文。<\/span>\n  <\/section>","sides":["top"],"previous":{"top":"-60px"}}],"widthFixed":0},"detect":{"before":{"count":1,"rules":["margin 负值遮挡 ×1"],"detail":["实测 top 方向 margin ≈ -60px（超过 -50px 遮挡阈值），元素与相邻内容重叠"]},"after":null}}];
+const BASE = "html,body{margin:0;padding:0;}body{padding:8px;font-family:-apple-system,BlinkMacSystemFont,\"PingFang SC\",\"Microsoft YaHei\",sans-serif;font-size:15px;line-height:1.6;color:#222;background:#fff;overflow-x:hidden;box-sizing:border-box;}*{box-sizing:border-box;}";
+const PROBES = {"caret-color":"(function(){var el=document.querySelector('p');return 'computed caret-color = '+getComputedStyle(el).caretColor;})()","animate-begin":"(function(){var el=document.querySelector('animate');return 'begin = \"'+el.getAttribute('begin')+'\"';})()","height":"(function(){var el=document.querySelector('section[style*=\"height\"]');return 'container height = '+Math.round(el.getBoundingClientRect().height)+'px';})()","neg-margin":"(function(){var el=Array.prototype.slice.call(document.querySelectorAll('section')).find(function(s){return s.style.margin!=='';});return 'computed margin-top = '+getComputedStyle(el).marginTop;})()","pre":"(function(){var el=document.querySelector('pre,p');return 'scrollWidth / clientWidth = '+el.scrollWidth+' / '+el.clientWidth;})()"};
+const map = new Map(CASES.map(c => [c.id, c]));
+document.querySelectorAll('iframe.frame').forEach(f => {
+  const c = map.get(f.dataset.case);
+  const body = c[f.dataset.row];
+  const doc = '<!doctype html><html><head><meta charset="utf-8"><style>' + BASE + '</style></head><body>' + body + '</body></html>';
+  f.srcdoc = doc;
+  f.addEventListener('load', () => {
+    try {
+      const h = Math.max(60, f.contentDocument.documentElement.scrollHeight);
+      f.style.height = h + 'px';
+      f.parentElement.style.height = Math.ceil(h * 0.56) + 'px';
+      const probeSrc = PROBES[f.dataset.case];
+      if (probeSrc) {
+        const fn = new Function('document', 'window', 'return ' + probeSrc);
+        const val = fn(f.contentDocument, f.contentWindow);
+        const el = document.querySelector('.probe[data-case="' + f.dataset.case + '"][data-row="' + f.dataset.row + '"][data-w="' + f.dataset.w + '"]');
+        if (el) el.textContent = val;
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  });
+});
+</script>
+</body>
+</html>
