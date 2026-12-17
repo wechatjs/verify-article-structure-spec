@@ -20,14 +20,25 @@ const HELP = `文章规则修复 CLI（jsdom 解析 → 按规则修复 → 序�
   pre                 非代码用途的 <pre> 转为 <p>（规范 1.8：pre 导致窄屏不换行）
                       保留属性与内容，仅剔除 white-space 声明；含 <code>、
                       可横向滚动或已设 pre-wrap 的代码块保持原样
-  width               固定像素宽度改为自适应（规范 1.4：固定宽度导致居中不一致/
-                      宽度差异/溢出）。保留原像素宽度：
-                      - 图片：追加 display:block + 左右 auto margin（必要时补 max-width:100%）
-                      - 表格 th：按表头行像素总和换算成百分比
-                      小图标（<375px）/卡片布局内图片/已豁免/非统一表头行保持原样
+  width               固定宽度/外边距溢出改为自适应（规范 1.4：固定宽度导致
+                      居中不一致/宽度差异/溢出）：
+                      - 图片：追加 display:block + 左右 auto margin（必要时补
+                        max-width:100%；内联超大 px max-width 改为 100% 并保留
+                        !important）；小图标（<375px）/卡片布局内图片保持原样
+                      - 表格：固定 px 宽度改为 100%；行内单元格固定 px 宽度
+                        按行总和换算成百分比（缺失列按已知列均值补齐）
+                      - 普通容器：>=375px 的固定 px 宽度改为 100%（图标/圆点/
+                        色条等小宽度保持原样）
+                      - 外边距：左右正 margin 之和超过 375px 时，从最大侧开始
+                        归零，保留 auto 居中与纵向间距
   margin              负外边距遮挡改为 0px（规范 1.9：大负 margin 遮挡正文）。
                       仅把触发遮挡的负侧归零，保留其他侧正常 margin；
                       小幅负 margin/SVG 内部/已豁免保持原样
+  caret-color         透明 caret-color 内联声明移除（规范 1.2），回退默认可见光标
+  animate-begin       SVG 动画 begin 含 touchstart 且无 click 时追加 ; click
+                      （规范 1.7：PC 端可用鼠标触发）
+  height              height:0/0px 且含文字改为 height:auto（规范 1.5.1）；
+                      SVG 内部 / data-mode=svg / 无文字容器保持原样
 
 选项:
   --out=<path>        修复后 HTML 写入指定文件（默认写 stdout）
@@ -79,13 +90,26 @@ async function readHtml(args: ParsedArgs): Promise<string> {
 }
 
 /** Print per-rule fix counts to stderr (stdout stays pure HTML). */
-function printReports(reports: { pre: { fixedCount: number; skippedCount: number }; width: { fixedCount: number; skippedCount: number }; margin: { fixedCount: number; skippedCount: number } }): void {
+function printReports(reports: {
+  pre: { fixedCount: number; skippedCount: number };
+  width: { fixedCount: number; skippedCount: number };
+  margin: { fixedCount: number; skippedCount: number };
+  'caret-color': { fixedCount: number; skippedCount: number };
+  'animate-begin': { fixedCount: number; skippedCount: number };
+  height: { fixedCount: number; skippedCount: number };
+}): void {
   const { fixedCount: preFixed, skippedCount: preSkipped } = reports.pre;
   process.stderr.write(`pre: ${preFixed} 处已修复，${preSkipped} 处保持原样（空文本/代码块/可滚动/已换行）\n`);
   const { fixedCount: wFixed, skippedCount: wSkipped } = reports.width;
   process.stderr.write(`width: ${wFixed} 处已修复，${wSkipped} 处保持原样（小图标/已豁免/特殊布局/已居中）\n`);
   const { fixedCount: mFixed, skippedCount: mSkipped } = reports.margin;
   process.stderr.write(`margin: ${mFixed} 处已修复，${mSkipped} 处保持原样（小幅微调/已豁免/SVG 内部）\n`);
+  const { fixedCount: cFixed, skippedCount: cSkipped } = reports['caret-color'];
+  process.stderr.write(`caret-color: ${cFixed} 处已修复，${cSkipped} 处保持原样\n`);
+  const { fixedCount: aFixed, skippedCount: aSkipped } = reports['animate-begin'];
+  process.stderr.write(`animate-begin: ${aFixed} 处已修复，${aSkipped} 处保持原样\n`);
+  const { fixedCount: hFixed, skippedCount: hSkipped } = reports.height;
+  process.stderr.write(`height: ${hFixed} 处已修复，${hSkipped} 处保持原样\n`);
 }
 
 async function main(args: string[]) {

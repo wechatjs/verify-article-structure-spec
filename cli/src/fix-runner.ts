@@ -5,6 +5,9 @@
 // clean onto the AST.
 
 import { JSDOM } from 'jsdom';
+import { fixAnimateBeginViolations, type AnimateBeginFixReport } from '../engine/fix/animate-begin.js';
+import { fixCaretColorViolations, type CaretColorFixReport } from '../engine/fix/caret-color.js';
+import { fixHeightViolations, type HeightFixReport } from '../engine/fix/height.js';
 import { fixMarginViolations, type MarginFixReport } from '../engine/fix/margin.js';
 import { fixPreViolations, type PreFixReport } from '../engine/fix/pre.js';
 import { fixWidthViolations, type WidthFixReport } from '../engine/fix/width.js';
@@ -12,8 +15,15 @@ import { fixWidthViolations, type WidthFixReport } from '../engine/fix/width.js'
 export interface FixRunResult {
   /** Fixed HTML (body content, no wrapping <body> — fragments round-trip as-is). */
   html: string;
-  /** Per-rule reports, keyed by rule name. */
-  reports: { margin: MarginFixReport; pre: PreFixReport; width: WidthFixReport };
+  /** Per-rule reports, keyed by the inValidInfo violation key. */
+  reports: {
+    margin: MarginFixReport;
+    pre: PreFixReport;
+    width: WidthFixReport;
+    'caret-color': CaretColorFixReport;
+    'animate-begin': AnimateBeginFixReport;
+    height: HeightFixReport;
+  };
 }
 
 /**
@@ -27,5 +37,18 @@ export function runFix(html: string): FixRunResult {
   const pre = fixPreViolations(body);
   const width = fixWidthViolations(body);
   const margin = fixMarginViolations(body);
-  return { html: body.innerHTML, reports: { pre, width, margin } };
+  const caretColor = fixCaretColorViolations(body);
+  const animateBegin = fixAnimateBeginViolations(body);
+  const height = fixHeightViolations(body);
+  return {
+    html: body.innerHTML,
+    reports: {
+      pre,
+      width,
+      margin,
+      'caret-color': caretColor,
+      'animate-begin': animateBegin,
+      height,
+    },
+  };
 }
