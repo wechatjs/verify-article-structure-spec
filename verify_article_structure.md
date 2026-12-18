@@ -491,16 +491,13 @@ caret-color: rgba(0, 0, 0, 0);
 **错误示例：**
 
 ```html
-<!-- margin-top 为大负值：下方区块整体上移，盖住上方段落 -->
 <section>
   <p>
-    <span leaf="">这段文字会被下方上移的图片区块遮挡，移动端完全不可见。</span>
+    <span leaf="">这是一段正常的正文文字，用来演示被下方的红色方块遮挡的效果，原本这段文字在手机上是完整可读的。</span>
   </p>
 </section>
-<section style="margin-top: -150px;">
-  <section style="background-image: url('https://res.wx.qq.com/op_res/s09Gfivoo_E4jSqKABoMOVb_DpNhQDo3P_UrTX5JgcZdBs-5HQrOdGiOZDQPEMtFUg5QE_HSVGAT5GWnxEcA7g'); background-size: 100% 100%;">
-    <br>
-  </section>
+<section style="position: relative; margin-top: -110px; margin-left: 16px; width: 120px; height: 120px; background-color: #FA5151; line-height: 120px; text-align: center; color: #FFFFFF;">
+  <span leaf="">遮挡区块</span>
 </section>
 ```
 
