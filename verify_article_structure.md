@@ -510,7 +510,7 @@ caret-color: rgba(0, 0, 0, 0);
     <th width="50%" align="center">移动端，广告区块遮挡正文</th>
   </tr>
   <tr>
-    <td align="center"><img src="https://res.wx.qq.com/op_res/s09Gfivoo_E4jSqKABoMOVb_DpNhQDo3P_UrTX5JgcZdBs-5HQrOdGiOZDQPEMtFUg5QE_HSVGAT5GWnxEcA7g" width="300" style="object-fit: contain;" alt="负 margin 导致广告区块上移，覆盖正文段落" /></td>
+    <td align="center"><img src="https://res.wx.qq.com/op_res/2IlvP1iUiKUXYdlFbVB7E5YH1nVxUsKfNbcIEL4c-26v88s57UwHezUurpOMxzcYSleK5pCPaR7eSa05ixu3hA" width="300" style="object-fit: contain;" alt="负 margin 导致广告区块上移，覆盖正文段落" /></td>
   </tr>
 </table>
 
