@@ -486,33 +486,49 @@ caret-color: rgba(0, 0, 0, 0);
 
 ### 1.9 margin
 
-**错误场景：** 为元素设置较大数值的负外边距（`margin`）（任一方向 ≥ 50px），使元素脱离常规文档流位置，与上方或相邻内容发生重叠遮挡。
+**错误场景：**
+
+可点击/可交互元素通过负外边距（`margin`）、`transform`、定位（`position: absolute` / `fixed`）等方式脱离常规文档流，盖在其他内容（正文文字、图片、卡片等）之上。可点击/可交互元素包括：
+
+- 链接 `<a>`（含无 `href` 的小程序文本链）；
+- 带链接或小程序跳转的图片（含 `data-miniprogram-appid` / `data-miniprogram-path` 属性）；
+- 可点击 SVG（内部含链接、点击类事件或交互标记）；
+- 视频 / 音频 / iframe 等媒体元素；
+- 微信小程序组件与三端卡片（`mp-*` 标签）；
+- 带点击类事件属性（如 `onclick`、`ontouchstart`）或交互 `role` / `tabindex` / `contenteditable` 的元素。
 
 **错误示例：**
 
 ```html
 <section>
   <p>
-    <span leaf="">这是一段正常的正文文字，用来演示被下方的红色方块遮挡的效果，原本这段文字在手机上是完整可读的。</span>
+    <span leaf="">这是一段正常的正文文字，下方上移的可点击 SVG 区块会把它遮住。</span>
   </p>
 </section>
-<section style="position: relative; margin-top: -110px; margin-left: 16px; width: 120px; height: 120px; background-color: #FA5151; line-height: 120px; text-align: center; color: #FFFFFF;">
-  <span leaf="">遮挡区块</span>
+<section style="margin-top: -110px;">
+  <svg viewBox="0 0 360 120" width="360" height="120" style="display:block;max-width:100%;height:auto;">
+    <rect width="360" height="120" fill="#FA5151"></rect>
+    <animateTransform attributeName="transform" type="translate" from="0 0" to="10 0" begin="click" dur="1s"></animateTransform>
+  </svg>
 </section>
 ```
 
-**影响说明：**
-
-负 `margin-top` / `margin-bottom` 会让元素与上方或相邻内容垂直重叠，带背景图、背景色的区块会直接盖住正文文字，被遮挡部分读者完全无法阅读。
-
 <table>
   <tr>
-    <th width="50%" align="center">移动端，广告区块遮挡正文</th>
-  </tr>
-  <tr>
-    <td align="center"><img src="https://res.wx.qq.com/op_res/2IlvP1iUiKUXYdlFbVB7E5YH1nVxUsKfNbcIEL4c-26v88s57UwHezUurpOMxzcYSleK5pCPaR7eSa05ixu3hA" width="300" style="object-fit: contain;" alt="负 margin 导致广告区块上移，覆盖正文段落" /></td>
+    <td align="center"><img src="docs/images/occlusion-example-demo.png" width="560" alt="渲染效果：上移的可点击 SVG 区块遮挡正文文字" /></td>
   </tr>
 </table>
+
+**影响说明：**
+
+可点击/可交互元素盖住正文或其他内容时，读者可能无法阅读被遮挡部分，或误触、漏点交互区域。负 `margin`、`transform`、绝对定位等都可能让元素脱离正常文档流造成遮挡，应调整这些样式，使可点击/可交互元素不与正文、图片等内容重叠。静态内容之间的重叠不影响阅读与点击，可以接受。
+
+**允许场景：**
+
+- 静态内容之间的重叠：普通文字、不带链接或小程序跳转的图片、无交互的装饰 SVG、背景色块之间的重叠；
+- 可点击/可交互元素覆盖自己的内容（例如链接自身内部的文字或图片）；
+- 不可点击的装饰层：`pointer-events: none` 或 `opacity: 0` 的元素，以及带 `data-ignore-margin` 标记的子树；
+- 位于自动播放的 SMIL 布局重排动画中的元素（其位置是动画瞬态，不属于静态重叠）。
 
 ## 2、文章结构类
 为保证文章DOM树的清晰与编辑器的解析性能，文章结构需遵循以下基本规则。不符合规则的结构会被编辑器自动删除。
