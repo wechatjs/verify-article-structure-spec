@@ -31,7 +31,7 @@ const HELP = `文章规则修复 CLI（jsdom 解析 → 按规则修复 → 序�
                         色条等小宽度保持原样）
                       - 外边距：左右正 margin 之和超过 375px 时，从最大侧开始
                         归零，保留 auto 居中与纵向间距
-  margin              负外边距遮挡改为 0px（规范 1.9：大负 margin 遮挡正文）。
+  margin              负外边距重叠改为 0px（规范 1.9：大负 margin 重叠遮挡）。
                       仅把触发遮挡的负侧归零，保留其他侧正常 margin；
                       小幅负 margin/SVG 内部/已豁免保持原样
   caret-color         透明 caret-color 内联声明移除（规范 1.2），回退默认可见光标

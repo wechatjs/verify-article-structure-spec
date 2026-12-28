@@ -1,6 +1,6 @@
 # verify-article-structure-cli
 
-基于 **puppeteer 真实浏览器**的文章结构检测 CLI，对指定 HTML 文件检测已实现的规则（含布局类规则 `height-nodisplay` / `width` 差异 / `height:0` / `line-height` 实测叠字 / `margin` 负外边距遮挡），并输出违规结果；`dedupe` 还能清理冗余嵌套。
+基于 **puppeteer 真实浏览器**的文章结构检测 CLI，对指定 HTML 文件检测已实现的规则（含布局类规则 `height-nodisplay` / `width` 差异 / `height:0` / `line-height` 实测叠字 / `margin` 可点击元素遮挡），并输出违规结果；`dedupe` 还能清理冗余嵌套。
 
 当前 CLI 尚未接入规范第 3 章的字体检测，以及第 2.2、2.3 节的 `span[leaf]` / `section[nodeleaf]` 结构检测。`redundant-node` 仅预留文案和跳过的用例，尚未纳入规范或实现检测。检测通过并不代表已覆盖规范全部要求。
 
@@ -226,9 +226,16 @@ SVG SMIL 动画（`animate` / `animateTransform` / `animateMotion`）的 `begin`
 - SVG 交互容器内（`data-mode="svg"`，含自身及后代）
 - 其他非 0 的 height
 
-### 已实现：margin（规范 1.9）
+### 已实现：元素重叠遮挡（规则 key：margin，规范 1.9）
 
-元素设置大负 `margin`（任一方向 ≥ 50px）会把区块拉起遮住正文。修复策略：**只把触发遮挡的负侧改为 `0px`**，不整条删除 `margin`——简写里其他侧的正常间距或 `auto` 居中会保留：
+检测（`verify`）：口径为**可点击/可交互元素不得盖住其他内容**（纯样式的装饰重叠不报）。按 375 / 585 / 677 三种屏幕宽度渲染后的几何结果判定，不再以负 `margin` 数值（旧口径 ≥ 50px）作为准入门槛：
+
+- **A 方向（默认开启）：** 可点击/可交互元素（链接 `<a>`、带链接或小程序跳转（`data-miniprogram-appid` / `data-miniprogram-path`）的图片、可点击 SVG、视频/音频/iframe、`mp-*` 组件、带事件属性或交互 `role`/`tabindex`/`contenteditable` 的元素）盖住其他内容即报告。文字行每行取 3 个采样点（中心点被盖或 ≥2 点被盖命中）；图片/卡片/SVG 取 4×4 共 16 个格心采样点（被盖 ≥5 个命中）。
+- **B 方向（默认关闭）：** 静态内容盖住可点击/可交互内容不报告，可通过 `layoutDetectOptions.includeOcclusionB = true` 临时开启（实现保留在 `occlusion-geometry.ts`，方案记录见 `docs/occlusion-detection-design.md` §10）。
+- **成因提示：** 负 `margin` / `transform` 只作为命中后的成因信息随条目输出（如 `margin-top:-258.078px`），不是判罚前提；`transform`、绝对定位造成的遮挡同样命中。
+- **放行：** 纯样式的装饰重叠（背景色块、贴纸、装饰线条、无交互装饰 SVG、不带链接的装饰图片）；可点击元素覆盖自己的内容；`pointer-events: none` 元素；有效不透明度 ≤ 0.05 的不可见可点击元素（含 `opacity: 0` 或子树整体 `opacity: 0` 的隐藏图片链接）；自动 SMIL 布局重排动画中的元素；带 `data-ignore-margin` 的子树。SVG 是否可点击按其内部链接（含小程序跳转）、事件属性、交互 `role`/`tabindex` 及 `click`/`touchstart` 触发的动画判断（`pointer-events="none"` 分组不算）；仅切换 `visibility`/`display` 的点击隐藏动画（编辑器动画块常见 `<set begin="click">`）不算可点击。
+
+修复策略（`fix` 仍按静态阈值）：**只把触发遮挡的负侧改为 `0px`**，不整条删除 `margin`——简写里其他侧的正常间距或 `auto` 居中会保留：
 
 - `margin: -46.67% 0 0` → top 归零，其余侧保持 0
 - `margin: 10px 0 -60px 0` → 仅 bottom 归零，top 的 10px 间距保留
@@ -388,6 +395,8 @@ cli/
 │   ├── dom.ts                # isMarkNode / specialTags / isEmptyParagraph
 │   ├── collect.ts            # 收集阶段：段落 BFS + 调各规则 checker
 │   ├── layout.ts             # 布局阶段：sandbox 多屏测量 + width/line-height/pre/height/margin 判定
+│   ├── interactivity.ts      # §1.9 可点击/可交互元素识别（链接、事件、交互 role、可点击 SVG）
+│   ├── occlusion-geometry.ts # §1.9 几何遮挡检测（内容采样点 × 可点击根，A 方向默认开、B 方向 includeB=false 关闭）
 │   ├── fix/                  # 规则修复函数（每规则一个 fix*Violations）
 │   │   ├── pre.ts            # pre → p（规范 1.8，保属性保内容、剔除 white-space）
 │   │   ├── width.ts          # 固定宽度 img → 居中块 / 表格 th → 百分比（规范 1.4）
@@ -395,7 +404,7 @@ cli/
 │   └── rules/                # 每规则一个纯函数文件 + 共享 helpers
 │       ├── font-family.ts / opacity.ts / caret-color.ts / line-height.ts
 │       ├── width.ts / text-align.ts / animate-begin.ts / height-zero.ts / pre.ts
-│       ├── margin-negative.ts # 负 margin 遮挡候选（px/pt 静态判阈值，其余单位交布局阶段实测）
+│       ├── margin-negative.ts # 负 margin 静态候选（供 fix 启发式使用；verify 的遮挡判定已改为几何检测）
 │       ├── helpers.ts        # getInlineStyleValue / isTransparentRgba
 │       ├── types.ts          # RuleContext / RuleCandidate
 │       └── index.ts          # barrel

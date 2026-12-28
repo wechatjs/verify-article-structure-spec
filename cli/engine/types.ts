@@ -38,20 +38,10 @@ export interface PreFinding {
   screenWidth: number;
 }
 
-export interface MarginFinding {
-  violationId: string;
-  screenWidth: number;
-  /** Computed px values per side (negative numbers for negative margins). */
-  margins: { top: number; right: number; bottom: number; left: number };
-  /** Any side <= -50px on this screen. */
-  isOccluding: boolean;
-}
-
 export interface ScreenFindings {
   width: WidthFinding[];
   'line-height': LineHeightFinding[];
   pre?: PreFinding[];
-  margin?: MarginFinding[];
 }
 
 export interface StyleViolationItem {
@@ -111,4 +101,10 @@ export interface LayoutDetectOptions {
   screenConfigs?: { width: number; style: { width: string } }[];
   /** Keep the sandbox in the viewport for debugging; do not auto-remove. */
   debugSandbox?: boolean;
+  /**
+   * §1.9 B direction (non-interactive content covering clickable/interactive
+   * content). Off by default; A direction (interactive covering content) is
+   * always on.
+   */
+  includeOcclusionB?: boolean;
 }

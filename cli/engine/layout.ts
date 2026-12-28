@@ -3,12 +3,15 @@
 // 调试日志由 opts.debugSandbox 控制，不再用硬编码开关
 
 import { propertyRules, WIDTH_DETAIL_RULES } from './rules-text.js';
-import type { InvalidNode, ScreenFindings, ViolationEntry, WidthFinding, LineHeightFinding, PreFinding, MarginFinding } from './types.js';
+import { detectGeometryOcclusion, type GeoHit } from './occlusion-geometry.js';
+import type { InvalidNode, ScreenFindings, ViolationEntry, WidthFinding, LineHeightFinding, PreFinding } from './types.js';
 
 interface DetectLayoutOpts {
   screenConfigs?: { width: number; style: { width: string } }[];
   /** Keep the sandbox in the viewport for debugging; do not auto-remove. */
   debugSandbox?: boolean;
+  /** §1.9 B direction (non-interactive content covering interactive content). Off by default. */
+  includeOcclusionB?: boolean;
 }
 
 const DEFAULT_SCREENS = [
@@ -389,10 +392,43 @@ function findParagraphIndexInSandbox(node: any): number {
   return -1;
 }
 
+/**
+ * Map every element in the layout sandbox clone back to its node in the
+ * original article DOM (same serialized HTML, same element order). Used to
+ * stamp `data-violation-id` on the original interactive occluder so callers can
+ * locate it in their own DOM.
+ */
+function mapCloneToSource(sandbox: any, sourceRoot: any): Map<any, any> {
+  const map = new Map<any, any>();
+  if (!sandbox || !sourceRoot) return map;
+  const cloneRoot = sandbox.firstElementChild;
+  if (!cloneRoot || String(cloneRoot.tagName || '') !== String(sourceRoot.tagName || '')) return map;
+  const stack: Array<[any, any]> = [[cloneRoot, sourceRoot]];
+  while (stack.length) {
+    const pair = stack.pop()!;
+    const [c, s] = pair;
+    map.set(c, s);
+    const cc = Array.from(c.children || []) as any[];
+    const sc = Array.from(s.children || []) as any[];
+    if (cc.length !== sc.length) continue;
+    let sameShape = true;
+    for (let i = 0; i < cc.length; i++) {
+      if (String(cc[i].tagName || '') !== String(sc[i].tagName || '')) {
+        sameShape = false;
+        break;
+      }
+    }
+    if (!sameShape) continue;
+    for (let i = 0; i < cc.length; i++) stack.push([cc[i], sc[i]]);
+  }
+  return map;
+}
+
 async function detectLayoutIssues(
   invalidNodes: InvalidNode[] = [],
   htmlString: string = '',
   opts: DetectLayoutOpts = {},
+  sourceRoot?: any,
 ): Promise<Record<string, ViolationEntry>> {
   const screenConfigs = opts.screenConfigs || DEFAULT_SCREENS;
   const debug = opts.debugSandbox === true;
@@ -437,8 +473,22 @@ async function detectLayoutIssues(
   const textAlignNodes = invalidNodes.filter(n => n.property === 'text-align');
   const animateBeginNodes = invalidNodes.filter(n => n.property === 'animate-begin');
   const preNodes = invalidNodes.filter(n => n.property === 'pre');
-  const marginNodes = invalidNodes.filter(n => n.property === 'margin');
   const heightZeroNodes = invalidNodes.filter(n => n.property === 'height');
+
+  // §1.9 geometry occlusion state (dedupe hits per interactive occluder across screens).
+  const cloneToSource = mapCloneToSource(sandbox, sourceRoot);
+  const occlusionHits = new Map<any, { hit: GeoHit; screens: number[] }>();
+  let occlusionStampSeq = 0;
+  const getOrStampSourceId = (sourceNode: any, paragraphIndex: number): string | null => {
+    if (!sourceNode || typeof sourceNode.getAttribute !== 'function' || typeof sourceNode.setAttribute !== 'function') {
+      return null;
+    }
+    const existing = sourceNode.getAttribute('data-violation-id');
+    if (existing) return existing;
+    const id = `violation-${paragraphIndex}-o${occlusionStampSeq++}-${Date.now()}`;
+    sourceNode.setAttribute('data-violation-id', id);
+    return id;
+  };
 
   // Height overflow: one pass under the first screen config.
   Object.assign(sandbox.style, screenConfigs[0].style);
@@ -537,29 +587,21 @@ async function detectLayoutIssues(
       allScreenFindings[violationId].pre!.push(finding);
     });
 
-    // Occlusion: computed margins resolve %/em/... against the containing block,
-    // so the same written value overlaps more on wider screens. Threshold: any
-    // side <= -50px on any screen (50px 以内的小幅负 margin 是常见微调，放过).
-    marginNodes.forEach(nodeInfo => {
-      const violationId = nodeInfo.violationId;
-      if (!violationId) return;
-      const cloned = sandbox.querySelector(`[data-violation-id="${violationId}"]`);
-      if (!cloned) return;
-      const cs = getComputedStyle(cloned);
-      const margins = {
-        top: parseFloat(cs.marginTop as any),
-        right: parseFloat(cs.marginRight as any),
-        bottom: parseFloat(cs.marginBottom as any),
-        left: parseFloat(cs.marginLeft as any),
-      };
-      const isOccluding = (['top', 'right', 'bottom', 'left'] as const).some(
-        side => Number.isFinite(margins[side]) && margins[side] <= -50,
-      );
-      if (!allScreenFindings[violationId]) allScreenFindings[violationId] = { width: [], 'line-height': [] };
-      if (!allScreenFindings[violationId].margin) allScreenFindings[violationId].margin = [];
-      const finding: MarginFinding = { violationId, screenWidth: config.width, margins, isOccluding };
-      allScreenFindings[violationId].margin!.push(finding);
+    // §1.9 occlusion (geometry): clickable / interactive elements must not cover
+    // other content (direction A, always on). Direction B (other content covering
+    // interactive content) is kept in the detector behind `includeOcclusionB`
+    // and is OFF by default.
+    const geometry = detectGeometryOcclusion(sandbox, config.width, {
+      includeB: opts.includeOcclusionB === true,
     });
+    for (const hit of geometry.hits) {
+      const existing = occlusionHits.get(hit.occluder);
+      if (existing) {
+        if (!existing.screens.includes(config.width)) existing.screens.push(config.width);
+      } else {
+        occlusionHits.set(hit.occluder, { hit, screens: [config.width] });
+      }
+    }
   }
 
   const optimizedIssues: Record<string, ViolationEntry> = {};
@@ -630,24 +672,25 @@ async function detectLayoutIssues(
     if (preOverflowItems.length > 0) optimizedIssues['pre'] = { violateRules: propertyRules['pre'], items: preOverflowItems };
   }
 
-  // Margin occlusion: keep candidates hit on at least one screen.
-  if (marginNodes.length > 0) {
-    const marginItems: any[] = [];
-    marginNodes.forEach(marginNode => {
-      const violationId = marginNode.violationId;
-      if (!violationId) return;
-      const findings = allScreenFindings[violationId];
-      if (!findings || !findings.margin || !findings.margin.length) return;
-      const hits = findings.margin.filter(f => f.isOccluding);
-      if (!hits.length) return;
-      marginItems.push({
+  // §1.9 occlusion: one item per interactive occluder (deduped across screens).
+  // Negative margin / transform is only reported as the cause hint when present.
+  if (occlusionHits.size > 0) {
+    const occlusionItems: any[] = [];
+    occlusionHits.forEach(({ hit }) => {
+      const occluder = hit.occluder;
+      let paragraphIndex = findParagraphIndexInSandbox(occluder);
+      if (paragraphIndex < 0) paragraphIndex = findParagraphIndexInSandbox(hit.targetOwner);
+      const sourceNode = cloneToSource.get(occluder);
+      const violationId = getOrStampSourceId(sourceNode, paragraphIndex >= 0 ? paragraphIndex : -1);
+      const cause = hit.cause ? `，成因：${hit.cause}` : '';
+      occlusionItems.push({
         violationId,
-        paragraphIndex: marginNode.paragraphIndex,
-        outerHTML: getCleanOuterHTML(marginNode.node),
-        rules: '元素重叠遮挡',
+        paragraphIndex,
+        outerHTML: getCleanOuterHTML(occluder),
+        rules: `可点击/可交互元素遮挡了其他内容${cause}`,
       });
     });
-    if (marginItems.length > 0) optimizedIssues['margin'] = { violateRules: propertyRules['margin'], items: marginItems };
+    if (occlusionItems.length > 0) optimizedIssues['margin'] = { violateRules: propertyRules['margin'], items: occlusionItems };
   }
 
   // Merge computed-style fallback overlap hits into line-height (no dup).
