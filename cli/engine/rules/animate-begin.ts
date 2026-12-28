@@ -20,7 +20,9 @@ export function checkAnimateBeginViolation(
       violationId: ctx.ensureViolationId(n, paragraphIndex),
       outerHTML: ctx.getCleanOuterHTML(n),
     };
-    propertyMaps['animate-begin'].set(paragraphIndex, item);
+    // Key by violationId so multiple offending animations in one paragraph are
+    // all reported; paragraphIndex would overwrite earlier ones in the same paragraph.
+    propertyMaps['animate-begin'].set(item.violationId ?? paragraphIndex, item);
     return item;
   }
   return null;

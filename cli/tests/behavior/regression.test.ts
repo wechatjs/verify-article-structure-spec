@@ -123,6 +123,19 @@ describe('cli vendored engine — behavior regression (spec badcases/goodcases)'
       const result = await runVerify(page!, html);
       expect(result.inValidInfo['animate-begin']?.items ?? []).toHaveLength(begin === 'touchstart' ? 1 : 0);
     }, 120000);
+
+    test('multiple touchstart-only animations in one paragraph are all reported', async () => {
+      const html = `<p>动画示例<svg viewBox="0 0 80 80">
+        <animate attributeName="x" from="0" to="10" begin="touchstart" dur="1s"/>
+        <animateTransform attributeName="transform" type="translate" from="0 0" to="10 0" begin="touchstart+0.05" dur="1s"/>
+        <animate attributeName="opacity" from="0" to="1" begin="click" dur="1s"/>
+        <animate attributeName="x" from="0" to="20" begin="touchstart" dur="1s"/>
+      </svg></p>`;
+      const result = await runVerify(page!, html);
+      expect(result.inValidInfo['animate-begin']?.items ?? []).toHaveLength(3);
+      const ids = (result.inValidInfo['animate-begin']?.items ?? []).flatMap((it: any) => it.violationIds ?? []);
+      expect(new Set(ids).size).toBe(3);
+    }, 120000);
   });
 
   describe('text-align start/end conflict (#1.6)', () => {
@@ -154,23 +167,207 @@ describe('cli vendored engine — behavior regression (spec badcases/goodcases)'
     }, 120000);
   });
 
-  describe('negative margin occlusion (#1.9)', () => {
-    // 遮挡阈值：任一方向计算后 ≤ -50px 才提示；小于 50px 的微调、SVG 内部元素、
-    // data-ignore-margin 子树豁免均不提示。百分比无法静态换算，交给沙箱实测。
-    // 真实案例形态：负 margin 区块与段落平级、内部是 SVG/图片等非块级内容
-    // （getParaList 对含块级子元素的容器会递归下钻，margin 需落在段落根上）。
-    const wrap = (marginStyle: string, extra = '') =>
-      `<section><p><span leaf="">上文文字，可能被下方上移的区块遮挡</span></p></section>` +
-      `<section${extra} style="${marginStyle}"><span leaf="">下文文字</span></section>`;
+  describe('geometry occlusion (#1.9)', () => {
+    // 规则口径（几何版 §1.9）：
+    // - A 方向（默认开启）：可点击/可交互元素（链接、带链接/小程序跳转的图片、可点击 SVG、mp-* 等）
+    //   不得盖住其他内容（正文文字行中心或 ≥2/3 采样点被盖；图片/卡片/SVG 16 格心点被盖 ≥5 个）。
+    //   负 margin 只作为成因提示，不再有 50px 门槛；transform / 绝对定位造成的遮挡同样命中。
+    // - B 方向（静态内容盖住可点击内容）默认关闭，通过 includeOcclusionB=false 屏蔽。
+    // - 可点击元素覆盖自己的内容、pointer-events:none / opacity:0、自动 SMIL 布局重排动画、
+    //   data-ignore-margin 子树不参与判定。
+    const IMG_SRC = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect width='100' height='100' fill='%23ccc'/%3E%3C/svg%3E";
+    const plainImg = (w = 100, h = 100) =>
+      `<img src="${IMG_SRC}" width="${w}" height="${h}" style="display:block;width:${w}px;height:${h}px;" />`;
+    const link = (text = '可点击链接') =>
+      `<a href="https://example.com" style="color:#576b95;">${text}</a>`;
+    const clickableSvg = (animation = '<animateTransform attributeName="transform" type="translate" from="0 0" to="10 0" begin="click" dur="1s"/>') =>
+      `<svg viewBox="0 0 100 100" width="100" height="100" style="display:block;width:100px;height:100px;">` +
+      `<g><rect width="100" height="100" fill="#ddd"></rect>${animation}</g></svg>`;
+    const decorativeSvg = () =>
+      `<svg viewBox="0 0 100 100" width="100" height="100" style="display:block;width:100px;height:100px;">` +
+      `<g><rect width="100" height="100" fill="#ddd"></rect></g></svg>`;
+    // Decorative animation block (editor pulse preset): click-to-hide visibility
+    // <set> is not a click target, so the whole SVG stays non-interactive.
+    const animatedBlockSvg = () =>
+      `<svg viewBox="0 0 79 76" width="100" height="96" style="display:block;width:100px;height:96px;overflow:visible;">` +
+      `<g><animateTransform attributeName="transform" type="translate" begin="0s" dur="2s" values="0 0; -7.9 -7.6; 0 0" repeatCount="indefinite"/>` +
+      `<rect x="0" y="0" width="100%" height="100%" opacity="0" fill="transparent" style="pointer-events: visible;"><set attributeName="visibility" from="visible" to="hidden" begin="click"/></rect>` +
+      `<foreignObject width="100%" height="100%"><span>动画内容</span></foreignObject></g></svg>`;
+    // Editor-generated hidden image link (sample: 往期推荐 card): the <a> itself
+    // has opacity 1, but its only painted content sits in an opacity:0 section.
+    const hiddenImgLink = (opacity = '0') =>
+      `<a title="https://mp.weixin.qq.com/s?mid=1" linktype="image" href="https://mp.weixin.qq.com/s?mid=1" target="_blank" rel="noopener noreferrer" style="box-sizing: border-box;">` +
+      `<section style="text-align: center;margin: -150px 0% 8px;opacity: ${opacity};line-height: 0;box-sizing: border-box;">` +
+      `<section style="max-width: 100%;vertical-align: middle;display: inline-block;line-height: 0;box-sizing: border-box;" nodeleaf="">` +
+      `${plainImg(100, 42)}</section></section></a>`;
+    const block = (inner: string, style: string) =>
+      `<section style="${style}background-color:#FA5151;"><span leaf="">${inner}</span></section>`;
+    // 上文内容 + 下方上移的静态遮挡区块（B 方向场景：静态块盖住可交互内容，默认不报）。
+    const cover = (above: string, occluderInner: string, marginStyle = 'margin-top:-60px;height:60px;') =>
+      `<section>${above}</section>` + block(occluderInner, marginStyle);
+    const textAbove = (text = '上文正文文字') => `<p><span leaf="">${text}</span></p>`;
+    const linkAbove = (text = '可点击链接') => `<p><span leaf="">${link(text)}</span></p>`;
+    const imgAbove = () => `<p>${plainImg()}</p>`;
+    const linkedImgAbove = () => `<p><a href="https://example.com" style="display:block;width:100px;height:100px;">${plainImg()}</a></p>`;
+    const svgAbove = (svg = decorativeSvg()) => `<p>${svg}</p>`;
+    // 上方长正文 + 下方带交互内容的区块上移（负 margin 或 transform）盖住正文。
+    const interactiveOccluder = (inner: string, marginStyle = 'margin-top:-60px;', extraAttr = '') =>
+      `<section>${textAbove('上方正文段落，用来检验交互元素上移后的遮挡。'.repeat(8))}</section>` +
+      `<section ${extraAttr}style="${marginStyle}">${inner}</section>`;
+
     const scenarios = [
-      { name: 'flag: px margin-top -100px', html: wrap('margin-top: -100px;'), count: 1 },
-      { name: 'flag: shorthand margin -46.67% 0 0 (real ad-occlusion case)', html: wrap('margin: -46.67% 0 0;max-width: 100%;'), count: 1 },
-      { name: 'flag: boundary -50px counts as occlusion', html: wrap('margin-top: -50px;'), count: 1 },
-      { name: 'flag: margin-left -60px via shorthand', html: wrap('margin: 0 0 0 -60px;'), count: 1 },
-      { name: 'pass: small -8px fine-tuning', html: wrap('margin-top: -8px;'), count: 0 },
-      { name: 'pass: -49px below threshold', html: wrap('margin-top: -49px;'), count: 0 },
-      { name: 'pass: positive margins', html: wrap('margin: 10px 8px 8px;'), count: 0 },
-      { name: 'pass: data-ignore-margin exempts subtree', html: wrap('margin-top: -150px;', ' data-ignore-margin'), count: 0 },
+      // ---- 命中（A 方向）：可点击/可交互元素盖住其他内容 ----
+      {
+        name: 'flag: linked image pulled over plain text',
+        html: interactiveOccluder(`<a href="https://example.com" style="display:block;width:120px;height:60px;">${plainImg(120, 60)}</a>`),
+        count: 1,
+      },
+      {
+        name: 'flag: clickable svg pulled over plain text',
+        html: interactiveOccluder(clickableSvg()),
+        count: 1,
+      },
+      {
+        name: 'flag: linked text pulled over plain text',
+        html: interactiveOccluder(`<span leaf="">${link('可点击链接文字，上移后会盖住上方正文内容。'.repeat(3))}</span>`),
+        count: 1,
+      },
+      {
+        name: 'flag: mini-program text link pulled over plain text',
+        html: interactiveOccluder(
+          `<a class="weapp_text_link js_weapp_entry" data-miniprogram-type="text" data-miniprogram-appid="wx1234567890abcdef" data-miniprogram-path="pages/index/index" style="display:block;height:60px;color:#576b95;">小程序链接</a>`,
+        ),
+        count: 1,
+      },
+      {
+        name: 'flag: image with mini-program jump pulled over plain text',
+        html: interactiveOccluder(
+          `<img src="${IMG_SRC}" width="120" height="60" data-miniprogram-type="image" data-miniprogram-appid="wx1234567890abcdef" data-miniprogram-path="pages/index/index" style="display:block;width:120px;height:60px;" />`,
+        ),
+        count: 1,
+      },
+      {
+        name: 'flag: clickable svg with touchstart/click animation pulled over plain text',
+        html: interactiveOccluder(clickableSvg('<animate attributeName="x" from="0" to="10" begin="touchstart;click" dur="1s"/>')),
+        count: 1,
+      },
+      {
+        name: 'flag: clickable svg moved over text by transform (no negative margin)',
+        html: interactiveOccluder(clickableSvg(), 'transform:translateY(-60px);'),
+        count: 1,
+      },
+      {
+        name: 'flag: faintly visible (opacity:0.1) linked image pulled over plain text',
+        html: interactiveOccluder(hiddenImgLink('0.1')),
+        count: 1,
+      },
+      {
+        name: 'flag: absolute positioned link overlays sibling text',
+        html: `<section style="position:relative;">` +
+          `<p><span leaf="">${'正文段落文字，用来检验绝对定位链接覆盖。'.repeat(16)}</span></p>` +
+          `<a href="https://example.com" style="position:absolute;left:0;top:0;width:100%;height:100%;display:block;color:#576b95;">覆盖链接</a>` +
+          `</section>`,
+        count: 1,
+      },
+
+      // ---- 放行：纯静态内容之间的重叠 ----
+      { name: 'pass: static block covers plain text', html: cover(textAbove(), '装饰区块'), count: 0 },
+      { name: 'pass: static block covers plain image', html: cover(imgAbove(), '装饰区块'), count: 0 },
+      { name: 'pass: static block covers non-interactive svg', html: cover(svgAbove(decorativeSvg()), '装饰区块'), count: 0 },
+      {
+        name: 'pass: animated block svg with click-to-hide visibility set is not clickable',
+        html: interactiveOccluder(animatedBlockSvg()),
+        count: 0,
+      },
+      {
+        name: 'pass: opacity:0 hidden image link (nested opacity) pulled over text',
+        html: interactiveOccluder(hiddenImgLink('0')),
+        count: 0,
+      },
+      {
+        name: 'pass: near-zero opacity (0.03) hidden image link pulled over text',
+        html: interactiveOccluder(hiddenImgLink('0.03')),
+        count: 0,
+      },
+      { name: 'pass: small -8px fine-tuning', html: cover(textAbove(), '装饰区块', 'margin-top:-8px;height:20px;'), count: 0 },
+      { name: 'pass: positive margins', html: cover(textAbove(), '装饰区块', 'margin: 10px 8px 8px;'), count: 0 },
+
+      // ---- 放行（B 方向默认关闭）：静态区块盖住可点击/可交互内容 ----
+      { name: 'pass (B off): static block covers a clickable link', html: cover(linkAbove(), '遮挡装饰块'), count: 0 },
+      { name: 'pass (B off): static block covers a linked image', html: cover(linkedImgAbove(), '遮挡装饰块'), count: 0 },
+      {
+        name: 'pass (B off): static block covers a mini-program text link without href',
+        html: cover('<p><a class="weapp_text_link js_weapp_entry" data-miniprogram-type="text" data-miniprogram-appid="wx1234567890abcdef" data-miniprogram-path="pages/index/index" style="color:#576b95;">小程序链接</a></p>', '遮挡装饰块'),
+        count: 0,
+      },
+      {
+        name: 'pass (B off): static block covers an image with mini-program jump',
+        html: cover(`<p><img src="${IMG_SRC}" width="100" height="100" data-miniprogram-type="image" data-miniprogram-appid="wx1234567890abcdef" data-miniprogram-path="pages/index/index" style="display:block;width:100px;height:100px;" /></p>`, '遮挡装饰块'),
+        count: 0,
+      },
+      { name: 'pass (B off): static block covers a clickable svg', html: cover(svgAbove(clickableSvg()), '遮挡装饰块'), count: 0 },
+      {
+        name: 'pass (B off): static block covers a svg with touchstart/click animation',
+        html: cover(svgAbove(clickableSvg('<animate attributeName="x" from="0" to="10" begin="touchstart;click" dur="1s"/>')), '遮挡装饰块'),
+        count: 0,
+      },
+      {
+        name: 'pass (B off): -50px static block covering a link (old 50px gate removed)',
+        html: cover(linkAbove(), '遮挡装饰块', 'margin-top:-50px;height:60px;'),
+        count: 0,
+      },
+      {
+        name: 'pass (B off): shorthand percentage static block covering a clickable svg (real ad-svg form)',
+        html: cover(svgAbove(clickableSvg()), '遮挡装饰块', 'margin:-46.67% 0 0;height:320px;'),
+        count: 0,
+      },
+      {
+        name: 'pass (B off): semi-transparent caption over image link (sample 28 structure)',
+        html: `<section style="display:flex;align-items:flex-end;">` +
+          `<section style="width:100%;"><a href="https://mp.weixin.qq.com/s?mid=28" style="display:block;">${plainImg(400, 200)}</a></section>` +
+          `<section style="width:100%;margin-left:-100.1%;">` +
+          `<section style="background:rgba(49,49,49,0.28);color:#fff;padding:3px 10px;font-size:14px;line-height:1.75em;"><p style="margin:0;">${'往期推荐标题文字'.repeat(12)}</p></section>` +
+          `</section></section>`,
+        count: 0,
+      },
+
+      // ---- 放行：同一家 / 不可点击 / 豁免 ----
+      {
+        name: 'pass: clickable link covering its own image and text',
+        html: `<p><a href="https://example.com" style="display:block;width:120px;">${plainImg(120, 60)}链接图片说明文字</a></p>`,
+        count: 0,
+      },
+      {
+        name: 'pass: archive list links with margin-bottom:-12px',
+        html: [
+          '<section><p style="margin:0 0 10px;"><span leaf="">上文正文段落。</span></p></section>',
+          ...Array.from({ length: 6 }, (_, i) =>
+            `<section style="margin-bottom:-12px;padding:8px 0;"><p style="margin:0;line-height:22px;"><span leaf=""><a href="https://mp.weixin.qq.com/s/item${i}" style="color:#576b95;">第 ${i + 1} 篇往期文章标题——个体户确认式申报指引</a></span></p></section>`,
+          ),
+          '<section><p style="margin:10px 0 0;"><span leaf="">列表结束，下方正文。</span></p></section>',
+        ].join(''),
+        count: 0,
+      },
+      {
+        name: 'pass: seamless linked images with margin:-1px',
+        html: [
+          '<section><p style="margin:0 0 8px;"><span leaf="">上方正文。</span></p></section>',
+          `<section style="margin:-1px auto;line-height:0;font-size:0;"><a href="https://example.com/a">${plainImg(400, 120)}</a></section>`,
+          `<section style="margin:-1px auto;line-height:0;font-size:0;"><a href="https://example.com/b">${plainImg(400, 120)}</a></section>`,
+          '<section><p style="margin:8px 0 0;"><span leaf="">下方正文。</span></p></section>',
+        ].join(''),
+        count: 0,
+      },
+      {
+        name: 'pass: pointer-events:none wrapper makes svg not clickable',
+        html: interactiveOccluder(clickableSvg(), 'margin-top:-60px;pointer-events:none;'),
+        count: 0,
+      },
+      {
+        name: 'pass: data-ignore-margin exempts interactive occluder subtree',
+        html: interactiveOccluder(clickableSvg(), 'margin-top:-60px;', 'data-ignore-margin '),
+        count: 0,
+      },
       {
         name: 'pass: negative margin inside svg has no layout effect',
         html: `<p>文本<svg viewBox="0 0 100 100"><g style="margin-top: -100px;"><circle r="5"/></g></svg></p>`,
@@ -180,8 +377,7 @@ describe('cli vendored engine — behavior regression (spec badcases/goodcases)'
 
     test.each(scenarios)('$name', async ({ html, count }) => {
       const result = await runVerify(page!, html);
-      // 只断言 margin 规则本身：大负 margin 会连带压塌沙箱高度、同时触发
-      // height-nodisplay（对这类破损布局是合理提示），keys 不做全等断言。
+      // 只断言 margin 规则本身：布局类规则可能连带触发其他问题，keys 不做全等断言。
       expect(result.inValidInfo['margin']?.items ?? []).toHaveLength(count);
       if (count > 0) {
         expect(Object.keys(result.inValidInfo)).toContain('margin');
@@ -189,6 +385,25 @@ describe('cli vendored engine — behavior regression (spec badcases/goodcases)'
       } else {
         expect(result.inValidInfo['margin']).toBeUndefined();
       }
+    }, 120000);
+
+    test('B direction is behind includeOcclusionB=false by default', async () => {
+      const counts = await page!.evaluate(async () => {
+        const html = '<section><p><span>可点击链接文字</span></p></section>'
+          + '<p><span><a href="https://example.com" style="color:#576b95;">被下方静态块盖住的链接文字</a></span></p>'
+          + '<section style="margin-top:-40px;height:36px;background:#ffffff;"></section>';
+        const run = async (includeOcclusionB: boolean) => {
+          const container = document.createElement('div');
+          container.innerHTML = html;
+          const result = await (window as any).verifyArticleStructure(container, {
+            layoutDetectOptions: { includeOcclusionB },
+          });
+          return result.inValidInfo['margin']?.items?.length ?? 0;
+        };
+        return { off: await run(false), on: await run(true) };
+      });
+      expect(counts.off).toBe(0);
+      expect(counts.on).toBe(1);
     }, 120000);
   });
 

@@ -164,6 +164,7 @@ async function verifyArticleStructure(articleBody: any, opts: VerifyOpts = {}): 
     invalidNodesResult.invalidNodes,
     fullHtmlString,
     opts.layoutDetectOptions as any,
+    articleBody,
   );
 
   // nestNodes: dedupe by paragraphIndex, keep the outermost (longest outerHTML).

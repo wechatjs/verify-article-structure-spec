@@ -233,7 +233,7 @@ SVG SMIL 动画（`animate` / `animateTransform` / `animateMotion`）的 `begin`
 - **A 方向（默认开启）：** 可点击/可交互元素（链接 `<a>`、带链接或小程序跳转（`data-miniprogram-appid` / `data-miniprogram-path`）的图片、可点击 SVG、视频/音频/iframe、`mp-*` 组件、带事件属性或交互 `role`/`tabindex`/`contenteditable` 的元素）盖住其他内容即报告。文字行每行取 3 个采样点（中心点被盖或 ≥2 点被盖命中）；图片/卡片/SVG 取 4×4 共 16 个格心采样点（被盖 ≥5 个命中）。
 - **B 方向（默认关闭）：** 静态内容盖住可点击/可交互内容不报告，可通过 `layoutDetectOptions.includeOcclusionB = true` 临时开启（实现保留在 `occlusion-geometry.ts`，方案记录见 `docs/occlusion-detection-design.md` §10）。
 - **成因提示：** 负 `margin` / `transform` 只作为命中后的成因信息随条目输出（如 `margin-top:-258.078px`），不是判罚前提；`transform`、绝对定位造成的遮挡同样命中。
-- **放行：** 纯样式的装饰重叠（背景色块、贴纸、装饰线条、无交互装饰 SVG、不带链接的装饰图片）；可点击元素覆盖自己的内容；`pointer-events: none` / `opacity: 0` 元素；自动 SMIL 布局重排动画中的元素；带 `data-ignore-margin` 的子树。SVG 是否可点击按其内部链接（含小程序跳转）、事件属性、交互 `role`/`tabindex` 及 `click`/`touchstart` 触发的动画判断（`pointer-events="none"` 分组不算）。
+- **放行：** 纯样式的装饰重叠（背景色块、贴纸、装饰线条、无交互装饰 SVG、不带链接的装饰图片）；可点击元素覆盖自己的内容；`pointer-events: none` 元素；有效不透明度 ≤ 0.05 的不可见可点击元素（含 `opacity: 0` 或子树整体 `opacity: 0` 的隐藏图片链接）；自动 SMIL 布局重排动画中的元素；带 `data-ignore-margin` 的子树。SVG 是否可点击按其内部链接（含小程序跳转）、事件属性、交互 `role`/`tabindex` 及 `click`/`touchstart` 触发的动画判断（`pointer-events="none"` 分组不算）；仅切换 `visibility`/`display` 的点击隐藏动画（编辑器动画块常见 `<set begin="click">`）不算可点击。
 
 修复策略（`fix` 仍按静态阈值）：**只把触发遮挡的负侧改为 `0px`**，不整条删除 `margin`——简写里其他侧的正常间距或 `auto` 居中会保留：
 
