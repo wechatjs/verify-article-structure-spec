@@ -344,45 +344,81 @@ describe('fix CLI (E2E)', () => {
     expect(res.stdout).toContain('margin-left: 294pt');
   });
 
-  // ===== margin（负外边距遮挡归零）=====
+  // ===== margin（元素重叠遮挡：按几何检测命中修复）=====
 
   const marginBadcasePath = writeFixture(
     'fix-margin-badcase.html',
     [
       '<section>',
       '<p><span leaf="">上方文字</span></p>',
-      '<section style="margin: -46.67% 0 0;max-width: 100%;isolation: isolate;"><span leaf="">广告区块</span></section>',
-      '<section style="margin: 10px 0 -60px 0;"><span leaf="">保留上方间距</span></section>',
-      '<section style="margin-left: -60px; margin-right: auto;"><span leaf="">只改左侧</span></section>',
-      '<section style="margin-top: -8px;"><span leaf="">小幅微调</span></section>',
-      '<section style="margin-top: -49px;"><span leaf="">阈值内微调</span></section>',
-      '<section style="margin-top: -5%;"><span leaf="">安全百分比微调</span></section>',
-      '<section data-ignore-margin style="margin-top: -150px;"><span leaf="">豁免</span></section>',
-      '<p>文本<svg viewBox="0 0 100 100"><g style="margin-top: -100px;"><circle r="5"/></g></svg></p>',
+      // 命中 1：遮挡节点自身 shorthand 负 top -> 仅 top 归零
+      '<section data-violation-id="violation-1-o0-1700000000000" style="margin: -46.67% 0 0;max-width: 100%;isolation: isolate;"><a href="https://example.com">广告区块</a></section>',
+      // 命中 2：保留正 top，仅负 bottom 归零
+      '<section data-violation-id="violation-1-o1-1700000000001" style="margin: 10px 0 -60px 0;"><a href="https://example.com">保留上方间距</a></section>',
+      // 命中 3：longhand 负 left 归零，right:auto 保留
+      '<section data-violation-id="violation-1-o2-1700000000002" style="margin-left: -60px; margin-right: auto;"><a href="https://example.com">只改左侧</a></section>',
+      // 命中 4：新版取消 50px 阈值，命中节点的小幅负 margin 也归零
+      '<section data-violation-id="violation-1-o3-1700000000003" style="margin-top: -8px;"><a href="https://example.com">小幅但命中</a></section>',
+      // 命中 5：成因在遮挡节点的祖先上（沿成因链向上找到父级负 margin）
+      '<section style="margin-top: -75px;"><a data-violation-id="violation-1-o4-1700000000004" href="https://example.com">祖先负 margin 成因</a></section>',
+      // 未命中（无遮挡标记）：无论幅度多大都不动
+      '<section style="margin-top: -150px;"><span leaf="">未命中大负 margin</span></section>',
+      '<section style="margin-left: -60px;"><span leaf="">未命中负 margin</span></section>',
+      // 命中但成因为 transform（无负 margin 可改）：保持原样
+      '<section style="transform: translateY(-60px);"><a data-violation-id="violation-1-o5-1700000000005" href="https://example.com">transform 成因</a></section>',
+      // 命中但带 data-ignore-margin 豁免：保持原样
+      '<section data-violation-id="violation-1-o6-1700000000006" data-ignore-margin style="margin-top: -150px;"><a href="https://example.com">豁免</a></section>',
+      // SVG 内部：margin 不产生布局效果，保持原样
+      '<p><a data-violation-id="violation-1-o7-1700000000007" href="https://example.com">文本<svg viewBox="0 0 100 100"><g style="margin-top: -100px;"><circle r="5"/></g></svg></a></p>',
       '</section>',
     ].join('\n'),
   );
 
-  test('resets only the offending negative margin side to 0px', () => {
+  test('fixes only geometry-hit occluders (negative margin side reset, no static threshold)', () => {
     const res = runFix([marginBadcasePath]);
     expect(res.code).toBe(0);
-    expect(res.stderr).toContain('margin: 3 处已修复，5 处保持原样');
-    // shorthand negative top -> 0px, other props preserved
+    expect(res.stderr).toContain('margin: 5 处已修复，3 处保持原样');
+    // 命中 1：shorthand negative top -> 0px, other props preserved
     expect(res.stdout).toContain('margin: 0px 0px 0px 0px');
     expect(res.stdout).toContain('max-width: 100%');
     expect(res.stdout).toContain('isolation: isolate');
-    // positive top spacing kept, only the negative bottom side zeroed
+    // 命中 2：positive top spacing kept, only the negative bottom side zeroed
     expect(res.stdout).toContain('margin: 10px 0px 0px 0px');
-    // longhand fixed, auto centering preserved
+    // 命中 3：longhand fixed, auto centering preserved
     expect(res.stdout).toContain('margin-left: 0px');
     expect(res.stdout).toContain('margin-right: auto');
-    // below-threshold / opted-out / svg inner margins untouched
-    expect(res.stdout).toContain('margin-top: -8px');
-    expect(res.stdout).toContain('margin-top: -49px');
-    expect(res.stdout).toContain('margin-top: -5%');
+    // 命中 4：small negative margin on a hit is zeroed too (old 50px gate gone)
+    expect(res.stdout).toContain('margin-top: 0px');
+    // 命中 5：ancestor cause fixed
+    expect(res.stdout).toContain('margin-top: 0px');
+    // 未命中：大负 margin 原样保留
     expect(res.stdout).toContain('margin-top: -150px');
+    expect(res.stdout).toContain('margin-left: -60px');
+    expect(res.stdout).not.toContain('-75px');
+    // transform cause: untouched (transform still there, no margin added)
+    expect(res.stdout).toContain('transform: translateY(-60px)');
+    // data-ignore-margin / svg inner: untouched
+    expect(res.stdout).toContain('data-ignore-margin');
     expect(res.stdout).toContain('margin-top: -100px');
   });
+
+  test('leaves raw HTML without detection marks untouched (no static negative-margin fixing)', () => {
+    const p = writeFixture(
+      'fix-margin-unmarked.html',
+      [
+        '<section>',
+        '<section style="margin-top: -120px;">无检测标记的大负 margin</section>',
+        '<a href="https://example.com" style="margin-left: -80px;">无检测标记的遮挡链接</a>',
+        '</section>',
+      ].join('\n'),
+    );
+    const res = runFix([p]);
+    expect(res.code).toBe(0);
+    expect(res.stderr).toContain('margin: 0 处已修复，0 处保持原样');
+    expect(res.stdout).toContain('margin-top: -120px');
+    expect(res.stdout).toContain('margin-left: -80px');
+  });
+
   // ===== caret-color（透明光标移除）=====
 
   test('removes transparent caret-color declarations and keeps other styles', () => {
@@ -496,7 +532,7 @@ describe('fixer registry (programmatic)', () => {
       '<pre style="overflow-x: auto;"><code>const x = 1;</code></pre>',
       '<img style="width: 644.922px;" />',
       '<img style="width: 24px;" />',
-      '<section style="margin-top: -120px;">遮挡区块</section>',
+      '<section data-violation-id="violation-3-o0-1700000000000" style="margin-top: -120px;">遮挡区块</section>',
       '</section>',
     ].join('\n');
     const dom = new JSDOM(html);
@@ -531,7 +567,7 @@ describe('fixer registry (programmatic)', () => {
       '<th style="width: 200px;">列1</th>',
       '<th width="400">列2</th>',
       '</tr></thead></table>',
-      '<section style="margin-top: -120px;">遮挡区块</section>',
+      '<section data-violation-id="violation-3-o0-1700000000000" style="margin-top: -120px;">遮挡区块</section>',
     ].join('\n');
 
     const dryDom = new JSDOM(html).window.document.body;

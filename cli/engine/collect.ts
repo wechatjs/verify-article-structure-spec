@@ -14,7 +14,6 @@ import {
   checkTextAlignViolation,
   checkAnimateBeginViolation,
   checkHeightZeroViolation,
-  checkMarginNegativeViolation,
   checkPreViolation,
 } from './rules/index.js';
 import type { RuleContext, RuleCandidate, PropertyMaps } from './rules/index.js';
@@ -22,8 +21,7 @@ import type { InvalidNode } from './types.js';
 
 const commentRegex = /<!--[\s\S]*?-->/g;
 // Pre-filter: skip paragraphs whose HTML has no rule-relevant token.
-// margin branch only matches a negative value so common positive margins stay filtered out.
-const quickRegex = /\b(?:font-family|caret-color|opacity|line-height|text-align|width|height|animate(?:Transform|Motion)?)\b|margin(?:-(?:top|right|bottom|left))?\s*:[^;>]*-|<pre[\s>]/i;
+const quickRegex = /\b(?:font-family|caret-color|opacity|line-height|text-align|width|height|animate(?:Transform|Motion)?)\b|<pre[\s>]/i;
 
 function toArray(maybeList: any): any[] {
   if (!maybeList) return [];
@@ -62,7 +60,6 @@ function collectViolationsInParagraph(paragraphNode: any, paragraphIndex: number
     'text-align': new Map(),
     'animate-begin': new Map(),
     'pre': new Map(),
-    'margin': new Map(),
   };
 
   // The paragraph node itself is added to the width queue: non-width CSS (e.g.
@@ -105,8 +102,6 @@ function collectViolationsInParagraph(paragraphNode: any, paragraphIndex: number
     if (animateBegin) found.push(animateBegin);
     const heightZero = checkHeightZeroViolation(n, paragraphIndex, propertyMaps, tag, currentInsideSvg, currentInsideSvgMode, ctx);
     if (heightZero) found.push(heightZero);
-    const marginNegative = checkMarginNegativeViolation(n, paragraphIndex, propertyMaps, tag, currentInsideSvg, ctx);
-    if (marginNegative) found.push(marginNegative);
 
     if (tag === 'pre') {
       const pre = checkPreViolation(n, paragraphIndex, propertyMaps, ctx);

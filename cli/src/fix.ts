@@ -31,9 +31,12 @@ const HELP = `文章规则修复 CLI（jsdom 解析 → 按规则修复 → 序�
                         色条等小宽度保持原样）
                       - 外边距：左右正 margin 之和超过 375px 时，从最大侧开始
                         归零，保留 auto 居中与纵向间距
-  margin              负外边距重叠改为 0px（规范 1.9：大负 margin 重叠遮挡）。
-                      仅把触发遮挡的负侧归零，保留其他侧正常 margin；
-                      小幅负 margin/SVG 内部/已豁免保持原样
+  margin              元素重叠遮挡按检测命中修复（规范 1.9）。
+                      仅处理检测实际命中的遮挡节点（带 data-violation-id
+                      遮挡标记），沿成因链找到首层负 margin 成因，只把负侧
+                      归零，保留其他侧正常 margin 与 auto；transform/定位等
+                      无负 margin 成因的命中不自动改写；未命中的负 margin
+                      无论幅度多大都不动
   caret-color         透明 caret-color 内联声明移除（规范 1.2），回退默认可见光标
   animate-begin       SVG 动画 begin 含 touchstart 且无 click 时追加 ; click
                       （规范 1.7：PC 端可用鼠标触发）
@@ -103,7 +106,7 @@ function printReports(reports: {
   const { fixedCount: wFixed, skippedCount: wSkipped } = reports.width;
   process.stderr.write(`width: ${wFixed} 处已修复，${wSkipped} 处保持原样（小图标/已豁免/特殊布局/已居中）\n`);
   const { fixedCount: mFixed, skippedCount: mSkipped } = reports.margin;
-  process.stderr.write(`margin: ${mFixed} 处已修复，${mSkipped} 处保持原样（小幅微调/已豁免/SVG 内部）\n`);
+  process.stderr.write(`margin: ${mFixed} 处已修复，${mSkipped} 处保持原样（transform/定位成因/已豁免/SVG 内部）\n`);
   const { fixedCount: cFixed, skippedCount: cSkipped } = reports['caret-color'];
   process.stderr.write(`caret-color: ${cFixed} 处已修复，${cSkipped} 处保持原样\n`);
   const { fixedCount: aFixed, skippedCount: aSkipped } = reports['animate-begin'];
