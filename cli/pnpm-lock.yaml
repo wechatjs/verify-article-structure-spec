@@ -12,8 +12,8 @@ dependencies:
     specifier: ^24.1.3
     version: 24.1.3
   mp-darkmode:
-    specifier: 2.0.0-alpha.4
-    version: 2.0.0-alpha.4
+    specifier: 2.0.0
+    version: 2.0.0
   puppeteer:
     specifier: ^21.0.0
     version: 21.11.0(typescript@5.9.3)
@@ -2068,8 +2068,8 @@ packages:
       ufo: 1.6.4
     dev: true
 
-  /mp-darkmode@2.0.0-alpha.4:
-    resolution: {integrity: sha512-IxuVP6RTkt79LACamWwbQU+XfzolXhs0TKJ22hmwQPP8M4bRCESXXjc5aHZgStyccUlJwSZqbP8qXHuabKIKeA==}
+  /mp-darkmode@2.0.0:
+    resolution: {integrity: sha512-/jlRpeZyIeOz4kL/yPplfxKgiL1M7BEiPKVetYEYGNmz2A5CDgLSnE8392hJCsdTzqD9o0QDbbSeRHwGPrIEfA==}
     engines: {node: '>=23.11.0'}
     dependencies:
       color-blend: 4.0.0
