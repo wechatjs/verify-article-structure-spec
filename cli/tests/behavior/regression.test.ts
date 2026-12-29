@@ -405,6 +405,26 @@ describe('cli vendored engine — behavior regression (spec badcases/goodcases)'
       expect(counts.off).toBe(0);
       expect(counts.on).toBe(1);
     }, 120000);
+
+    test('occlusion hit stamps an occlusion-format id on the occluder (fixer entry gate)', async () => {
+      const out = await page!.evaluate(async () => {
+        const html = '<section>'
+          + '<p><span leaf="">' + '上方正文段落，用来检验交互元素上移后的遮挡。'.repeat(8) + '</span></p>'
+          + '<section style="margin-top:-60px;">'
+          + '<a href="https://example.com" style="display:block;height:60px;color:#576b95;">被上移的链接文字</a>'
+          + '</section></section>';
+        const container = document.createElement('div');
+        container.innerHTML = html;
+        const result = await (window as any).verifyArticleStructure(container);
+        const item = result.inValidInfo['margin']?.items?.[0];
+        const link = container.querySelector('a');
+        return { ids: item?.violationIds || [], attr: link?.getAttribute('data-violation-id') || null, rules: item?.rules || '' };
+      });
+      expect(out.ids).toHaveLength(1);
+      expect(out.ids[0]).toMatch(/^violation--?\d+-o\d+-\d+$/);
+      expect(out.attr).toBe(out.ids[0]);
+      expect(out.rules).toContain('margin-top:-60px');
+    }, 120000);
   });
 
   // #45: srcless <img /> must not trigger the 5s hard wait in waitForImagesToLoad.

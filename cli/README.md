@@ -235,17 +235,21 @@ SVG SMIL 动画（`animate` / `animateTransform` / `animateMotion`）的 `begin`
 - **成因提示：** 负 `margin` / `transform` 只作为命中后的成因信息随条目输出（如 `margin-top:-258.078px`），不是判罚前提；`transform`、绝对定位造成的遮挡同样命中。
 - **放行：** 纯样式的装饰重叠（背景色块、贴纸、装饰线条、无交互装饰 SVG、不带链接的装饰图片）；可点击元素覆盖自己的内容；`pointer-events: none` 元素；有效不透明度 ≤ 0.05 的不可见可点击元素（含 `opacity: 0` 或子树整体 `opacity: 0` 的隐藏图片链接）；自动 SMIL 布局重排动画中的元素；带 `data-ignore-margin` 的子树。SVG 是否可点击按其内部链接（含小程序跳转）、事件属性、交互 `role`/`tabindex` 及 `click`/`touchstart` 触发的动画判断（`pointer-events="none"` 分组不算）；仅切换 `visibility`/`display` 的点击隐藏动画（编辑器动画块常见 `<set begin="click">`）不算可点击。
 
-修复策略（`fix` 仍按静态阈值）：**只把触发遮挡的负侧改为 `0px`**，不整条删除 `margin`——简写里其他侧的正常间距或 `auto` 居中会保留：
+修复策略（**按几何检测命中驱动**）：检测阶段会给实际命中的可点击/可交互遮挡节点盖上 `data-violation-id="violation-<段号>-o<序号>-<时间戳>"` 标记；修复器只处理带该标记的遮挡节点，沿与检测一致的成因链（遮挡节点自身及最多 4 层祖先）找到首层负 `margin` 成因，**只把该层的负侧改为 `0px`**，不整条删除 `margin`——简写里其他侧的正常间距或 `auto` 居中会保留。不再有 50px 静态阈值：
 
 - `margin: -46.67% 0 0` → top 归零，其余侧保持 0
 - `margin: 10px 0 -60px 0` → 仅 bottom 归零，top 的 10px 间距保留
 - `margin-left: -60px; margin-right: auto` → 仅 left 归零，`right: auto` 保留
+- 命中遮挡但负 margin 只有几像素（如 `-8px`）同样按命中归零（旧口径会漏修）
 
-以下保持原样：
+以下保持原样（计入 `skippedCount`）：
 
-- 幅度 < 50px 的负 margin（图标对齐、消除间隙等小幅微调）
-- 带 `data-ignore-margin` 豁免标记
+- 命中的成因是 `transform` / 绝对定位 / 普通文档流重叠（没有负 `margin` 可改，不盲目改写）
+- 命中节点带 `data-ignore-margin` 豁免标记
+- 成因元素位于段落根之外（避免跨段修改）
 - `<svg>` 内部元素（margin 不产生布局效果）
+
+未命中的负 `margin`（没有遮盖检测标记）一律不动，无论幅度多大。注意：遮挡标记由 `verify`（几何检测）在 DOM 上盖出，`fix` CLI 的 jsdom 流程不会重新做布局检测，因此直接对没有检测标记的原始 HTML 运行 `fix` 时不会改任何 `margin`；在编辑器弹窗链路（先 `verify` 再对同一份 DOM 调 `fixers.margin`）中标记天然存在。
 
 ### 外部引用（npm 包 API）
 
@@ -404,7 +408,6 @@ cli/
 │   └── rules/                # 每规则一个纯函数文件 + 共享 helpers
 │       ├── font-family.ts / opacity.ts / caret-color.ts / line-height.ts
 │       ├── width.ts / text-align.ts / animate-begin.ts / height-zero.ts / pre.ts
-│       ├── margin-negative.ts # 负 margin 静态候选（供 fix 启发式使用；verify 的遮挡判定已改为几何检测）
 │       ├── helpers.ts        # getInlineStyleValue / isTransparentRgba
 │       ├── types.ts          # RuleContext / RuleCandidate
 │       └── index.ts          # barrel

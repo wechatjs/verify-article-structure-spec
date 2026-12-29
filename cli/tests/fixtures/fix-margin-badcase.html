@@ -1,11 +1,13 @@
 <section>
 <p><span leaf="">上方文字</span></p>
-<section style="margin: -46.67% 0 0;max-width: 100%;isolation: isolate;"><span leaf="">广告区块</span></section>
-<section style="margin: 10px 0 -60px 0;"><span leaf="">保留上方间距</span></section>
-<section style="margin-left: -60px; margin-right: auto;"><span leaf="">只改左侧</span></section>
-<section style="margin-top: -8px;"><span leaf="">小幅微调</span></section>
-<section style="margin-top: -49px;"><span leaf="">阈值内微调</span></section>
-<section style="margin-top: -5%;"><span leaf="">安全百分比微调</span></section>
-<section data-ignore-margin style="margin-top: -150px;"><span leaf="">豁免</span></section>
-<p>文本<svg viewBox="0 0 100 100"><g style="margin-top: -100px;"><circle r="5"/></g></svg></p>
+<section data-violation-id="violation-1-o0-1700000000000" style="margin: -46.67% 0 0;max-width: 100%;isolation: isolate;"><a href="https://example.com">广告区块</a></section>
+<section data-violation-id="violation-1-o1-1700000000001" style="margin: 10px 0 -60px 0;"><a href="https://example.com">保留上方间距</a></section>
+<section data-violation-id="violation-1-o2-1700000000002" style="margin-left: -60px; margin-right: auto;"><a href="https://example.com">只改左侧</a></section>
+<section data-violation-id="violation-1-o3-1700000000003" style="margin-top: -8px;"><a href="https://example.com">小幅但命中</a></section>
+<section style="margin-top: -75px;"><a data-violation-id="violation-1-o4-1700000000004" href="https://example.com">祖先负 margin 成因</a></section>
+<section style="margin-top: -150px;"><span leaf="">未命中大负 margin</span></section>
+<section style="margin-left: -60px;"><span leaf="">未命中负 margin</span></section>
+<section style="transform: translateY(-60px);"><a data-violation-id="violation-1-o5-1700000000005" href="https://example.com">transform 成因</a></section>
+<section data-violation-id="violation-1-o6-1700000000006" data-ignore-margin style="margin-top: -150px;"><a href="https://example.com">豁免</a></section>
+<p><a data-violation-id="violation-1-o7-1700000000007" href="https://example.com">文本<svg viewBox="0 0 100 100"><g style="margin-top: -100px;"><circle r="5"/></g></svg></a></p>
 </section>

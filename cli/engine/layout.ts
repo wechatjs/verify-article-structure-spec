@@ -479,13 +479,19 @@ async function detectLayoutIssues(
   const cloneToSource = mapCloneToSource(sandbox, sourceRoot);
   const occlusionHits = new Map<any, { hit: GeoHit; screens: number[] }>();
   let occlusionStampSeq = 0;
+  // An occluder may already carry a `data-violation-id` stamped by another rule
+  // (fixed-width image, height:0, paragraph root, …). Occlusion always stamps its
+  // own `violation-<p>-o<seq>-<ts>` id so the fixer can tell real geometry hits
+  // apart; the previous id is remapped in every item before returning so those
+  // rules' locate lookups keep pointing at the same node.
+  const occlusionIdRemap = new Map<string, string>();
   const getOrStampSourceId = (sourceNode: any, paragraphIndex: number): string | null => {
     if (!sourceNode || typeof sourceNode.getAttribute !== 'function' || typeof sourceNode.setAttribute !== 'function') {
       return null;
     }
     const existing = sourceNode.getAttribute('data-violation-id');
-    if (existing) return existing;
     const id = `violation-${paragraphIndex}-o${occlusionStampSeq++}-${Date.now()}`;
+    if (existing && existing !== id) occlusionIdRemap.set(existing, id);
     sourceNode.setAttribute('data-violation-id', id);
     return id;
   };
@@ -716,6 +722,23 @@ async function detectLayoutIssues(
           : '行高小于字体大小，且存在多行文本，可能导致文字重叠（实测）',
       });
     });
+  }
+
+  // Occlusion replaced an occluder's old violation id; remap every item that
+  // referenced it so callers still locate the node by its current attr value.
+  if (occlusionIdRemap.size > 0) {
+    for (const group of Object.values(optimizedIssues)) {
+      const items = (group as any).items || [];
+      for (const item of items) {
+        if (!item) continue;
+        if (typeof item.violationId === 'string' && occlusionIdRemap.has(item.violationId)) {
+          item.violationId = occlusionIdRemap.get(item.violationId);
+        }
+        if (Array.isArray(item.violationIds)) {
+          item.violationIds = item.violationIds.map((id: string) => occlusionIdRemap.get(id) ?? id);
+        }
+      }
+    }
   }
 
   if (debug) {
